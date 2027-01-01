@@ -196,3 +196,17 @@ For each work session append/update:
 - Updated docs/FIRE_HD10_TEST_RUNBOOK.md with this ABI/core selection guidance and physical acceptance checklist.
 - New engine test added to EmulatorContainerTests.cs for raw and DeSmuME-footer save round-trips across all four DS titles in the intended order (HeartGold, Platinum, Black, Black 2). This awaits CI execution. This adds explicit Gen 4 coverage, since existing synthetic DeSmuME wrapper regression primarily exercised Gen 5 Black.
 - Current CI observation at time of update: four PR runs exist; the first three are still in the Test step, and the newest run for the explicit DS test commit is queued/in progress. Restore passed on all three older runs. No test/build conclusion can yet be reported. The log download endpoint returned BlobNotFound while jobs are still running; retry after completion.
+
+
+## 2027-01-01 follow-up — First CI green and APK ABI inspection
+
+- GitHub Actions is now active. Three earlier PR runs have completed successfully (runs 53112515806, 53112545780, 53112584995). The most useful detailed validation is run 53112545780 for commit 4f68b8c9e6eeabe64eea7e4bda0547b53b918324:
+  - Domain tests: 2,679 passed, 0 failed, 0 skipped.
+  - Engine tests: 3,107 passed, 0 failed, 0 skipped.
+  - Android Debug build: succeeded.
+  - Debug APK artifact uploaded (artifact id 18391047036; expires 2027-01-04).
+- Downloaded and inspected that APK. Observed package `org.pkforge.app`, version 3.3.2, minSdk 21, targetSdk 36, and native-code directories for both `armeabi-v7a` and `arm64-v8a`. Verified ELF headers: `libSkiaSharp.so` for armeabi-v7a is ELF32/ARM and arm64-v8a is ELF64/AArch64. SHA-256 of that APK: `e46378ae808b18642a616aefea37052b266f985857b960c6822d64794fc16730`.
+- This is verified for the code state at commit 4f68b8c9e6eeabe64eea7e4bda0547b53b918324. It predates the newly added DS-game raw/DeSmuME-footer tests in commit 4da742a4be0639ca222942c93753fe468362028d, so those targeted additions still require a passing run on the newer code.
+- Physical Fire HD 10 install/launch remains **blocked/unverified**. API22 is above the APK's minSdk21 and the required 32-bit native libraries are present, but MAUI 10's Java/runtime behavior on Fire OS 5 has not been proven. A targetSdk 36 manifest on the old Fire OS also must be checked by actual installation/runtime, not inferred from the manifest alone.
+- Current PR head at time of this entry: 958840af278bab68aaeb7ef3528ec87b95c526a5. Runs for commits 4da742a4... (DS test) and 958840af... (latest docs) remain in progress at the Test step. Recheck both before marking current head verified.
+- APK artifact size is 74,628,897 bytes (about 71.2 MiB); the artifact ZIP is 70,851,579 bytes. Keep this in mind for tablet storage/download.
