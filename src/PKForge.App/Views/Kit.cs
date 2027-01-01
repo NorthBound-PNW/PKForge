@@ -228,15 +228,31 @@ public static class Kit
 
     private static SKImage? KeyImage(string name)
     {
-        if (KeyImages.TryGetValue(name, out var image)) return image;
+        App.Trace($"Kit.KeyImage {name}: cache lookup enter");
+        if (KeyImages.TryGetValue(name, out var image))
+        {
+            App.Trace($"Kit.KeyImage {name}: cache hit");
+            return image;
+        }
+        App.Trace($"Kit.KeyImage {name}: package open enter");
         try
         {
             using var stream = FileSystem.OpenAppPackageFileAsync($"ui/design/{name}.png").GetAwaiter().GetResult();
+            App.Trace($"Kit.KeyImage {name}: package open done");
             using var bitmap = SKBitmap.Decode(stream);
+            App.Trace($"Kit.KeyImage {name}: bitmap decode done ({bitmap?.Width ?? 0}x{bitmap?.Height ?? 0})");
             image = bitmap is null ? null : SKImage.FromBitmap(bitmap);
+            App.Trace($"Kit.KeyImage {name}: SKImage creation done");
         }
-        catch (Exception error) when (error is IOException or FileNotFoundException) { image = null; }
-        return KeyImages.GetOrAdd(name, image);
+        catch (Exception error) when (error is IOException or FileNotFoundException)
+        {
+            App.Trace($"Kit.KeyImage {name}: optional image read failed: {error}");
+            image = null;
+        }
+        App.Trace($"Kit.KeyImage {name}: cache insert enter");
+        var result = KeyImages.GetOrAdd(name, image);
+        App.Trace($"Kit.KeyImage {name}: complete");
+        return result;
     }
 
     /// <summary>
@@ -245,8 +261,11 @@ public static class Kit
     /// </summary>
     public static Border GlyphKey(string glyph, Action? onTap = null)
     {
+        App.Trace($"Kit.GlyphKey {glyph}: enter");
         View face;
+        App.Trace($"Kit.GlyphKey {glyph}: KeysOf enter");
         var images = KeysOf(glyph);
+        App.Trace($"Kit.GlyphKey {glyph}: KeysOf done ({images.Length} images)");
         if (images.Length > 0)
         {
             var canvas = new SKCanvasView { InputTransparent = true };

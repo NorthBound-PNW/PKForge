@@ -72,9 +72,15 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
         App.Trace("HomePage game labels built");
         App.Trace("HomePage building filter and restore controls");
         // − opens the filter: its key sits on the button instead of in the legend.
+        App.Trace("HomePage filter GlyphKey enter");
         var filterKey = Kit.GlyphKey("-", () => ShowFilterMenuAsync().Observe("home", ReportError));
+        App.Trace("HomePage filter GlyphKey done");
+        App.Trace("HomePage restore GlyphKey enter");
         var pointsKey = Kit.GlyphKey("R", () => PushRestorePointsAsync().Observe("home", ReportError));
+        App.Trace("HomePage restore GlyphKey done");
+        App.Trace("HomePage Restore points tab enter");
         var pointsChip = Kit.Tab("Restore points");
+        App.Trace("HomePage Restore points tab done");
         pointsChip.Content = new Label
         {
             Text = "Restore points", FontFamily = DsChrome.PixelFont, FontSize = filterCaption.FontSize,
