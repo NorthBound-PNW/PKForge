@@ -475,3 +475,7 @@ The follow-up audit found two production/diagnostic mismatches and one avoidable
 The APK verifier now parses the compiled `application` manifest element and requires the `largeHeap` boolean in addition to the existing min-SDK, ABI/ELF, embedded assembly and uncompressed-library checks. The current-head CI run must pass all test suites, Android Debug build, and this stricter verifier before the next tablet install is recommended.
 
 Residual risk: .NET 10 MAUI recommends API 24 for new projects because Java default-interface-method desugaring can produce runtime failures below API 24. This project remains min API 21 so the API 22 Fire HD 10 can install it; D8/desugaring are enabled, but only a physical API 22 test can establish runtime compatibility. Keep original `org.pkforge.app`, RetroArch and all saves untouched; keep the PR draft and unmerged.
+
+### Android lifecycle time-path follow-up
+
+A targeted scan found remaining local-time calls in Android widget and Pokéwalker service code, outside Home's first-frame path. Replaced widget calendar dates and rendering clocks with `DeviceTime.LocalDateTime`; changed persisted freshness/notification timestamps to `DateTimeOffset.UtcNow`. The affected code includes HomeWidgetStore day counts, partner/egg/park rendering, LiveParkWidget freshness/rendering and WalkerStepService instants. This closes those known Android callback paths; the subsequent build/test run must confirm the native helper references compile.
