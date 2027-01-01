@@ -20,6 +20,10 @@ public static class DeviceTime
     /// <summary>The device's current local calendar date and time.</summary>
     public static DateTime LocalDateTime => ReadLocalDateTime();
 
+    /// <summary>The current device-local date/time with Android's actual UTC/DST offset attached.</summary>
+    public static DateTimeOffset LocalDateTimeOffset => ReadLocalDateTimeOffset();
+
+
     /// <summary>
     /// The device's localized clock text. Android formats it with its own locale, time zone and
     /// 12/24-hour preference. The result is cached briefly because canvas painters may ask often.
@@ -100,6 +104,36 @@ public static class DeviceTime
         }
 #else
         return DateTime.Now;
+#endif
+    }
+
+
+    private static DateTimeOffset ReadLocalDateTimeOffset()
+    {
+#if ANDROID
+        try
+        {
+            using var calendar = Java.Util.Calendar.Instance;
+            var local = new DateTime(
+                calendar.Get(Java.Util.CalendarField.Year),
+                calendar.Get(Java.Util.CalendarField.Month) + 1,
+                calendar.Get(Java.Util.CalendarField.DayOfMonth),
+                calendar.Get(Java.Util.CalendarField.HourOfDay),
+                calendar.Get(Java.Util.CalendarField.Minute),
+                calendar.Get(Java.Util.CalendarField.Second),
+                calendar.Get(Java.Util.CalendarField.Millisecond),
+                DateTimeKind.Unspecified);
+            var offsetMilliseconds = calendar.Get(Java.Util.CalendarField.ZoneOffset)
+                + calendar.Get(Java.Util.CalendarField.DstOffset);
+            return new DateTimeOffset(local, TimeSpan.FromMilliseconds(offsetMilliseconds));
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            PKForge.App.App.Trace($"DeviceTime local offset failed: {error.GetType().Name}");
+            return DateTimeOffset.UtcNow;
+        }
+#else
+        return DateTimeOffset.Now;
 #endif
     }
 
