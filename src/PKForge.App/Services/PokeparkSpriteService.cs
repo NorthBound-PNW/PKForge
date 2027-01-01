@@ -1,5 +1,6 @@
 using System.Text;
 using System.Xml.Linq;
+using Microsoft.Maui.Networking;
 using PKForge.Domain;
 using SkiaSharp;
 
@@ -475,6 +476,10 @@ public sealed class PokeparkSpriteService
         var path = Path.Combine(directory, file);
         if (File.Exists(path) && new FileInfo(path).Length <= limit)
             return await File.ReadAllBytesAsync(path).ConfigureAwait(false);
+        // The park has bundled still sprites while these optional animations/portraits load.
+        // Fail immediately offline instead of making every resident wait for the 12-second HTTP timeout.
+        if (Connectivity.Current.NetworkAccess is not (NetworkAccess.Internet or NetworkAccess.ConstrainedInternet))
+            throw new HttpRequestException("Optional park art is not cached and the device is offline.");
         using var response = await Http.GetAsync(Root + (remote.Length > 0 ? remote + "/" : "") + file, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         if (response.Content.Headers.ContentLength > limit) throw new InvalidDataException("PMD asset exceeds size limit.");

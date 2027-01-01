@@ -1,3 +1,4 @@
+using Microsoft.Maui.Networking;
 using PKForge.Domain;
 using SkiaSharp;
 
@@ -251,10 +252,20 @@ public sealed class SpriteService : ISpriteService
         sprite = null;
         var (path, cacheName) = VersionSprites.File(game, look);
         var key = "ver-" + cacheName;
+        var diskPath = Path.Combine(FileSystem.AppDataDirectory, "versions", cacheName);
+        var none = diskPath + ".none";
         lock (_gate)
         {
             if (_cache.TryGetValue(key, out sprite)) return true;
             if (_versionRetryAfter.TryGetValue(key, out var after) && DateTime.UtcNow < after) return true;
+            // Bundled art is the offline fallback. Do not leave a view waiting for an HTTP timeout
+            // when this optional version-specific image is neither cached nor known to be absent.
+            if (!File.Exists(diskPath) && !File.Exists(none)
+                && Connectivity.Current.NetworkAccess is not (NetworkAccess.Internet or NetworkAccess.ConstrainedInternet))
+            {
+                _versionRetryAfter[key] = DateTime.UtcNow.AddMinutes(1);
+                return true;
+            }
             if (!Asks(key, onLoaded)) return false;
         }
 
@@ -262,9 +273,7 @@ public sealed class SpriteService : ISpriteService
         {
             SKBitmap? bitmap = null;
             var known = true;
-            var diskPath = Path.Combine(FileSystem.AppDataDirectory, "versions", cacheName);
             // A game that never drew this look is remembered on the device, so it is asked once.
-            var none = diskPath + ".none";
             try
             {
                 if (!File.Exists(none))

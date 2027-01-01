@@ -1,0 +1,109 @@
+# Fire HD 10 (2017) Physical Test Runbook
+
+This runbook is for the Amazon Fire HD 10 (2017, 7th Gen / KFSUWI), Fire OS 5 / Android 5.1 / API 22. Use a disposable copy of a game save for every write test.
+
+## 1. Identify the actual tablet
+
+On Windows, install Android Platform Tools and connect the tablet over USB. Enable Developer Options and USB debugging on the tablet, then approve the computer's RSA prompt.
+
+In PowerShell:
+
+```powershell
+adb devices -l
+adb shell getprop ro.product.model
+adb shell getprop ro.build.version.sdk
+adb shell getprop ro.build.version.release
+adb shell getprop ro.product.cpu.abi
+adb shell getprop ro.product.cpu.abilist
+adb shell getprop ro.product.cpu.abilist32
+adb shell getprop ro.product.cpu.abilist64
+```
+
+Expected model is KFSUWI (or the Fire HD 10 2017 model string), API level 22, with a 32-bit ABI. Preserve the exact output in the test log; do not infer the ABI from the MT8173 CPU's 64-bit capability.
+
+## 2. Inspect the APK before installing
+
+After a successful GitHub Actions build, download the Debug APK artifact from the PR run. Inspect it with Android SDK Build Tools:
+
+```powershell
+aapt dump badging .\PKForge.apk | Select-String "sdkVersion|targetSdkVersion|native-code|package"
+apkanalyzer manifest min-sdk .\PKForge.apk
+apkanalyzer manifest target-sdk .\PKForge.apk
+```
+
+Acceptance:
+- minSdkVersion is 22 or lower.
+- native-code includes armeabi-v7a.
+- the APK includes required native libraries for armeabi-v7a (especially SkiaSharp/HarfBuzz) and does not contain arm64-only native dependencies on the 32-bit process path.
+- merged manifest has no unexpected required hardware features or permissions.
+- record APK SHA-256: `Get-FileHash .\PKForge.apk -Algorithm SHA256`.
+
+## 3. Install and capture startup behavior
+
+```powershell
+adb install -r .\PKForge.apk
+adb shell am force-stop org.pkforge.app
+adb logcat -c
+adb shell monkey -p org.pkforge.app 1
+Start-Sleep -Seconds 20
+adb logcat -d -v time | Select-String -Pattern "AndroidRuntime|FATAL EXCEPTION|mono|monodroid|PKForge|SkiaSharp"
+adb shell dumpsys meminfo org.pkforge.app
+```
+
+Acceptance:
+- install succeeds without ABI incompatibility.
+- app reaches the home screen and remains usable.
+- no Java default-interface/desugaring crash, missing native library, or startup exception.
+- memory stays within the device's available app heap; record PSS and any OOM warnings.
+
+## 4. Offline acceptance
+
+Turn Wi-Fi and mobile data off from Fire OS quick settings. For an ADB-controlled test, where supported:
+
+```powershell
+adb shell svc wifi disable
+adb shell svc data disable
+```
+
+Then verify, in order:
+1. Cold launch and home screen.
+2. Open a local save from the tablet's storage.
+3. Browse party, boxes, items, moves, stats, and summaries.
+4. Make a harmless edit to a disposable copy, save it, close it, and reopen it.
+5. Open the local Bank; deposit, move, and withdraw a test Pokémon.
+6. Open the local Item Bank and perform a reversible test transfer.
+7. Open restore points and restore a disposable save copy.
+8. Export all PKForge data to a local folder or local share target; confirm the ZIP exists and is non-zero.
+9. Import that ZIP into a test profile or after preserving a fresh safety archive; verify the merge does not overwrite existing Bank data.
+10. Verify the Poképark, bundled sprites, and all ordinary editor screens still work. Optional remote cries, weather, and add-on art may be unavailable, but must fall back cleanly and must not block save editing.
+
+Restore Wi-Fi after testing:
+
+```powershell
+adb shell svc wifi enable
+adb shell svc data enable
+```
+
+## 5. SAF and save-integrity acceptance
+
+Use a copy of a real save, never the only original.
+
+1. In Games and folders, link a local folder on internal storage (then repeat on microSD if available).
+2. Open a save through the SAF file picker.
+3. Record the original file's SHA-256 on the PC before copying it to the test location.
+4. Make one reversible edit to the test copy and save.
+5. Close/reopen the save in PKForge; verify the edited value reads back.
+6. Export the save and compare it with the expected edited copy. Confirm the app-created restore point exists.
+7. Revoke/regrant the folder permission and verify PKForge reports a recoverable access error rather than deleting or corrupting data.
+8. Test a provider that cannot safely open with SAF rwt mode; PKForge must fail closed and leave the file unchanged.
+
+## 6. Evidence to keep
+
+- Device properties and ABI output.
+- APK SHA-256, minSdk, targetSdk, native-code list, and merged manifest.
+- GitHub Actions run URL and exact test/build results.
+- Startup logcat excerpt and dumpsys meminfo output.
+- Offline checklist results.
+- Save-copy hashes before/after, plus confirmation that the original backup remains recoverable.
+
+A successful build is not proof of API22 compatibility. The release gate is a successful install, launch, offline workflow, SAF save round-trip, and no data-loss behavior on this physical tablet.

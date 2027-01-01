@@ -12,7 +12,10 @@
     <ApplicationTitle>PKForge</ApplicationTitle>
     <ApplicationVersion>332</ApplicationVersion>
     <ApplicationDisplayVersion>3.3.2</ApplicationDisplayVersion>
-    <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
+    <!-- Fire HD 10 (2017) runs a 32-bit Android userspace (armeabi-v7a) despite its 64-bit SoC. -->
+    <RuntimeIdentifiers>android-arm;android-arm64</RuntimeIdentifiers>
+    <!-- MAUI 10 supports API 21; keep API 22 devices installable and verify Java desugaring on-device. -->
+    <SupportedOSPlatformVersion>21.0</SupportedOSPlatformVersion>
     <!-- The music is read straight from the APK, which needs it stored, not compressed. -->
     <AndroidStoreUncompressedFileExtensions>.ogg;$(AndroidStoreUncompressedFileExtensions)</AndroidStoreUncompressedFileExtensions>
   </PropertyGroup>

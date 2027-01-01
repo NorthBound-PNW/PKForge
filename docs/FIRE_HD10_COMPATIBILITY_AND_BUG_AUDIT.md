@@ -1,0 +1,106 @@
+# Fire HD 10 (2017) Compatibility and Bug Audit
+
+**Status:** Active engineering audit; source-traced fixes are on the working branch, but no tests/build/physical-device compatibility are yet verified.  
+**Baseline:** `9e6237a7e48cf56a9ec8b9040ac83a829d98b5a7` (PKForge 3.3.2)  
+**Target:** Amazon Fire HD 10 (2017), Fire OS 5.7.1.0 / Android 5.1 (API 22), 2 GB RAM.  
+**Product requirement:** Fully usable offline on one device. No account, cloud dependency, remote database, second-device pairing, or mandatory network access.
+
+## Acceptance criteria
+
+- [ ] APK installs and launches on the actual Fire HD 10 (2017), API 22 (branch now declares android-arm and min API 21; build/install still unverified).
+- [ ] APK contains an ABI supported by the device's Android userspace; do not infer this from CPU instruction-set capability alone.
+- [ ] Save import, parsing, editing, backup/restore, and export work with Wi-Fi and mobile data disabled.
+- [ ] PKForge Bank and app-owned data remain local to the tablet.
+- [ ] Local backup/restore is available; a manually exportable backup is documented for device failure.
+- [ ] Optional network features fail closed/gracefully and never block core workflows or app startup.
+- [ ] No data-loss regressions: writes are validated, backed up, atomic where provider support permits, and verified by read-back.
+- [ ] Domain and Engine test suites pass; Android build succeeds; APK is installed and smoke-tested on physical target hardware.
+
+## Initial confirmed source facts
+
+1. Amazon's official Fire HD 10 (2017, 7th Gen / KFSUWI) specification states: MediaTek MT8173 (64-bit CPU), **32-bit Android ABI**, Android 5.1/API 22, 2 GB RAM, default app heap 128 MB. The fork originally declared only `android-arm64`, which cannot match that userspace. The working branch now includes `android-arm;android-arm64` and explicitly sets `SupportedOSPlatformVersion=21.0`. Verify the exact installed ABI with ADB and inspect the built APK before calling this fixed.
+2. The app already includes a substantial set of bundled assets and offline fallbacks. The app's normal save/edit path is local; online services must remain optional.
+3. The Android manifest includes optional network-state, coarse-location, step-counter, foreground-service, notification, and boot permissions. The base manifest excerpt does not declare `INTERNET`; inspect the merged manifest and dependency manifests before drawing conclusions about actual network permission.
+4. The Android save picker and folder picker use the Storage Access Framework and request persistable URI grants. The save writer explicitly fails closed when it cannot safely truncate/write and read back a save. This is safer than silently writing through an unsafe provider, but must be tested against Fire OS 5's document provider.
+5. The GitHub Actions workflow installs .NET 10.0.403 and MAUI Android, restores the solution, tests Domain and Engine, and builds an Android APK. The fork currently has no recorded Actions runs, so CI is not yet a demonstrated test gate.
+6. MAUI 10 still supports Android API 21+, but Microsoft recommends API 24 because Java default-interface desugaring can cause runtime crashes on older versions. API 22 is therefore technically within the supported floor but is a real compatibility risk requiring device testing. SkiaSharp's Android native assets include both armeabi-v7a and arm64-v8a; the complete transitive native dependency set still needs APK inspection. The device's 128 MB default heap also makes memory/performance testing important.
+
+## Upstream bug reports and source triage
+
+The following are upstream issue reports. Status is based on the current fork's source at the baseline, not a claim of physical reproduction.
+
+| Upstream issue | Report | Current source assessment | Status / next step |
+|---|---|---|---|
+| [#122](https://github.com/sofianeelhor/PKForge/issues/122) | HaX Mode fails to lift the 510 EV cap (Unbound, Elite Redux, Radical Red; 3.3.2) | TuneLimits.For set 510 unconditionally; both editor paths used those limits. | **Fixed-unverified in this branch.** Shared policy is applied to TuneWheel and every DialEditor path (stat rows, ready-made spreads, and writes); regression tests added; CI execution pending. |
+| [#120](https://github.com/sofianeelhor/PKForge/issues/120) and [#125](https://github.com/sofianeelhor/PKForge/issues/125) | Yellow Legacy item editing freezes/glitches the game; support request (3.3.0) | **Strong source-traced root cause.** Yellow Legacy's disassembly defines BAG_ITEM_CAPACITY = 59; vanilla Yellow defines 20. Its wMainData stores wNumBagItems followed by wBagItems sized from that capacity, so the enlarged list shifts subsequent save-data fields. PKHeX's Gen 1 SAV1Offsets are vanilla fixed offsets; PKForge currently routes this through the stock parser and SaveEngineSession.SetItemCount uses PKHeX's stock inventory. This matches the public report that PKHeX bag editing can corrupt Yellow Legacy. | **High-risk, not fixed.** Needs a known-good Yellow Legacy .sav copy and exact hack version to implement/test a custom offset/layout adapter. Do not write to these saves with the stock editor. See source links below. |
+| [#121](https://github.com/sofianeelhor/PKForge/issues/121) | Gaia 3.2 opens as Crystal Advance Redux; later species/moves are wrong | SaveParser.FireRedHackRoute delegates to FireRedHackFormat.Identify; its current Crystal Advance Redux detector is structural and has no explicit Gaia profile. This is a likely false-positive/missing-profile problem, but the sample save is needed to prove which predicate matches. | **Reported/source path identified; not reproduced.** Use the attached Gaia fixture when it can be obtained; tighten detection and add a Gaia refusal/profile test. |
+| [#124](https://github.com/sofianeelhor/PKForge/issues/124) | Blaze Black 2 Redux 1.4.1 shows vanilla move/item mappings (e.g. Moonblast as Mist Ball) | SaveParser.HackRoute has a dedicated Boundless Black 2 route but no Blaze Black 2 Redux profile. A standard B2W2 parse therefore uses vanilla move/item tables. | **Unsupported hack, not a confirmed regression in a supported profile.** Needs its save fixture and versioned move/item/personal tables before enabling writes. |
+| [#113](https://github.com/sofianeelhor/PKForge/issues/113) | Quetzal 0.9.1 shows species 1373, 1375, 1376 as unknown | Current Quetzal/Data/species.txt maps 1373→1020, 1375→1022, 1376→1023; mappings are present in the current baseline. | **Appears addressed in current source.** Added targeted mapping regression tests in this branch; test execution pending. |
+| [#112](https://github.com/sofianeelhor/PKForge/issues/112) | Gen III/IV TMs/HMs added out of numeric order | SaveEngineSession.SetItemCount currently sorts Gen III/IV TMHMs and Gen III berries after adding a new entry. | **Fix appears present in current baseline.** Added Gen III/IV pouch-order regression tests; test execution pending. Verify Item Bank withdrawals use this same writer (they currently do). |
+| [#102](https://github.com/sofianeelhor/PKForge/issues/102) | Gen II Hall of Fame not counted in Champion of Every Era achievement | HallOfFameService still does not expose/edit Gen II team records, but MuseumService.Read reads the SAV2 Beat Elite Four event flag (flag 68) and counts the playthrough as champion. MuseumServiceTests already cover Gold, Silver, Crystal, English, Japanese, Korean, and French cases. | **Achievement bug already addressed in current baseline.** Do not duplicate the fix. Full Gen II Hall of Fame team display/edit remains a separate unsupported feature. |
+| [#99](https://github.com/sofianeelhor/PKForge/issues/99) | 32-bit ARM Android devices cannot install arm64-only APK | Amazon confirms the target Fire HD 10 has a 32-bit Android ABI. Working branch now declares android-arm plus android-arm64 and min API 21. | **Configuration patched, build-unverified.** Confirm exact device ABI with ADB and inspect APK/native libraries. |
+| [#111](https://github.com/sofianeelhor/PKForge/issues/111) and [#37](https://github.com/sofianeelhor/PKForge/issues/37) | Pizza Boy / Eden linked folders fail to discover saves | Pizza Boy scan did enumerate 16 files and attempted two candidates, but both were parser-rejected and cached; this is not a SAF folder enumeration failure. Eden's scanner currently tries only nand/user/save, user/save, and save subpaths; a custom root with main files directly under it is not handled. | **Not reproduced.** Need a copy of the rejected Blue save to distinguish unsupported/invalid format from stale cache; consider safe root-level Eden custom-folder support with a regression test. |
+| [#38](https://github.com/sofianeelhor/PKForge/issues/38) | Sprite pack downloads but animations do not display | Optional sprite pack and resolver path still need version/cache validation. | **Not reproduced.** Needs device/build details and installed-pack state. |
+| [#92](https://github.com/sofianeelhor/PKForge/issues/92) | Recharged Yellow not recognized | Current SaveParser.HackRoute includes Recharged Yellow and RomHackRoutingTests includes a Recharged Yellow fixture. | **Appears addressed in current baseline.** Keep existing routing test; no duplicate work planned unless CI fails or a new fixture contradicts it. |
+
+### Yellow Legacy source evidence
+
+- [Yellow Legacy disassembly](https://github.com/cRz-Shadows/Pokemon_Yellow_Legacy): constants/menu_constants.asm defines the expanded bag capacity; ram/wram.asm lays out the bag inside wMainData; ram/sram.asm copies the full wMainDataStart..wMainDataEnd range into save data.
+- [Vanilla Pokémon Yellow disassembly](https://github.com/pret/pokeyellow/blob/master/constants/menu_constants.asm): bag capacity is 20, versus 59 in Yellow Legacy.
+- [PKForge's pinned PKHeX Gen 1 offsets](https://github.com/sofianeelhor/PKForge-PKHeX/blob/f220aee572036e1414a6c48efa916a77122339db/PKHeX.Core/Saves/Substructures/Gen12/SAV1Offsets.cs): static vanilla offsets such as the item list and following money/trainer fields.
+- [Independent Yellow Legacy rare-candy investigation](https://www.nikouusitalo.com/blog/hacking-in-rare-candies-in-pokemon-yellow-legacy/): explicitly warns that PKHeX bag manipulation may corrupt Yellow Legacy because its bag layout is expanded.
+
+This is a data-layout mismatch, not a simple rare-candy ID bug. A correct implementation needs a dedicated Yellow Legacy layout route or a lossless normalization adapter with matching write-back, checksums, and round-trip tests. A save copy is essential before enabling writes.
+
+## Network/offline audit — source-traced findings
+
+| Feature | Observed network behavior | Offline assessment |
+|---|---|---|
+| App updater | HomePage.OnAppearing queues an automatic update check asynchronously; AppUpdateService.CheckAsync has a 15-second cancellation timeout. Failures are caught/logged and only shown for manual checks. Installation occurs only after user authorization. | Optional; does not gate app startup or core editing. Verify with radios disabled. |
+| Sprite add-ons | HomePage.OnAppearing starts FetchAddOnsQuietlyAsync; it returns unless an old full sprite-pack marker exists, all add-ons are not already installed, and Wi-Fi/Ethernet has Internet. Failures are logged and retried later. Explicit downloads live on the sprite-pack screen. | Optional art only; quiet downloader is network-gated and background. |
+| Version-specific sprites | SpriteService.TryGetVersionSprite lazily downloads game-version sprites from PokeAPI and caches them. Failed requests are retried after one minute; bundled PKHeX art is the fallback. | Optional presentation asset, not save data. **Working branch now fast-fails when uncached and offline**, so fallback is immediate; manual/offline test pending. |
+| Community collection | CommunityBoxService browses GitHub-hosted collections, caches listings for seven days, and downloads individual files. It is not registered in MauiProgram and no app UI callsite was found in the initial tree scan. | Optional/dormant; not part of core local Bank or save workflows. |
+| Real park weather | PokeparkWeatherService is opt-in/off by default; city search and refresh call Open-Meteo. PokeparkPage.RefreshWeatherAsync returns immediately when no city is configured and retains local weather when offline. | Optional; no weather network dependency unless user enables it. |
+| Pokémon cries | CryService downloads optional cry audio from PokeAPI, uses a connectivity gate, has a 15-second timeout, and supports explicit bulk download from Settings. | Optional sound; offline playback is available only for already cached cries. No core save workflow depends on it. |
+| Poképark animations/portraits | PokeparkSpriteService fetches PMDCollab animation sheets/portraits on first use, caches them, and keeps bundled still sprites as fallback. Working branch now checks connectivity after checking disk cache and fast-fails uncached network reads. | Optional park presentation; offline fallback is immediate after this patch. Physical offline test pending. |
+| News | PokeparkNewsStore is a local JSON store; no outbound HTTP call was found in the inspected store. | Local. |
+
+These are source findings, not yet offline-device test results. The full audit still needs to enumerate every app/engine/submodule network path, inspect the merged APK manifest, and exercise core workflows with radios disabled.
+
+## Local storage, backup, and single-device behavior — source-traced findings
+
+- Core app-owned data is stored under MAUI FileSystem.AppDataDirectory. The Bank, Item Bank, restore points, presets, preferences, history, and other app-owned data do not require a server.
+- Android save import uses ACTION_OPEN_DOCUMENT; folder linking uses ACTION_OPEN_DOCUMENT_TREE and persistable URI grants. These APIs exist on Android 5.1/API22. Save writes use the Storage Access Framework's rwt mode, flush/read-back verification, and fail closed when the selected provider cannot safely truncate/write. This is intentionally safer than silently risking a save.
+- Full PKForge data export/import exists. DataArchive includes the Bank, Item Bank, restore points, Poképark photos, item/mon presets, save identities, gift markers, Pokémon History, National Dex, achievements, Pokéwalker data, and selected preferences. Export uses a ZIP/share sheet; import uses the file picker and previews the merge before writing. A safety archive is written before import, and the newest three are retained.
+- DataArchiveTests already exercise archive round-tripping, merge-without-overwrite behavior, restore points, photos, presets, save identities, and gift markers. This is source/test coverage, not yet an executed result in this branch.
+- The optional PKForge folder mirror is a user-selected SAF folder on the device or removable storage. It mirrors app data and exports pinned restore points as ordinary .sav files. It does not import save files back from the mirror; the user opens saves through Games and folders. This can be used as a local backup destination, without a second device or network.
+- Important boundary: DataArchive backs up PKForge-owned data and restore points; it does not automatically copy arbitrary original emulator save files from every linked emulator directory. Those originals remain in the emulator's own storage location and need their own file/folder backup if the user wants a complete independent copy.
+- Android manifest currently has android:allowBackup=true and includes selected data in OS cloud-backup/device-transfer rules on Android versions that implement those mechanisms. This is optional platform-managed backup, not required for offline operation. The target API22 does not depend on it; if the product requirement is interpreted as forbidding even optional OS-level cloud/device backup on newer Android, change allowBackup to false and remove those rules after owner confirmation.
+
+## Remaining network/offline checklist
+
+- [x] Identify the primary outbound HTTP services and their invocation points.
+- [ ] Check remaining app/engine services and submodules for outbound calls, sockets, remote assets, or network-gated logic.
+- [ ] Verify offline app launch, save opening, editing, local Bank, backup, restore, import, and export.
+- [ ] Verify network failure does not leave permanent loading/error states; consider fast-failing optional version-sprite fetches when offline.
+- [ ] Audit permissions in the merged APK, not just the source manifest.
+- [ ] Ensure local QR/export/import workflows can be completed on the same device without a second device.
+
+## Build and physical-device validation
+
+See the command-by-command [Fire HD 10 physical test runbook](FIRE_HD10_TEST_RUNBOOK.md) for device identification, APK inspection, installation, offline acceptance, SAF/save integrity, and evidence capture.
+
+1. Build Debug and Release APKs from the working branch with android-arm and android-arm64; record artifact hashes. Confirm the APK contains armeabi-v7a libraries and minSdkVersion <= 22.
+2. Inspect APK package metadata, minSdk, targetSdk, ABIs, merged manifest, and native libraries.
+3. Check Fire HD 10 (2017) device ABI via ADB; install the correct APK and capture install/runtime logs.
+4. Test core offline workflows with radios disabled.
+5. Test SAF import/export against the Fire tablet's local storage provider.
+6. Run a save integrity round-trip: copy original save, import, make a reversible edit, save, export, reopen in PKForge, compare bytes/known fields, and verify the original backup remains recoverable.
+
+## Working rules
+
+- Keep fixes on this branch until tested; do not change upstream.
+- Add a regression test for every reproducible code bug.
+- Preserve per-format storage constraints even when HaX Mode relaxes aggregate legality rules.
+- Never test destructive save edits against the only copy of a user's save.
+- Record evidence and unresolved limitations. A successful build is not proof of physical-device compatibility.

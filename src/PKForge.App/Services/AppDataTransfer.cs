@@ -6,7 +6,7 @@ using PKForge.Infrastructure;
 namespace PKForge.App.Services;
 
 /// <summary>
-/// The app side of moving PKForge's data to another device: reads and writes every stored
+/// The app side of backing up and restoring PKForge's data on this device or moving it elsewhere: reads and writes every stored
 /// preference with its exact type, builds the archive, keeps a safety archive before an
 /// import, and remembers the folders to link again.
 /// </summary>

@@ -18,7 +18,7 @@ internal sealed partial class DialEditor
     private void ReadInfo()
     {
         _points = Ask(() => InfoPickers.Info?.GetLevelInfo(Session, _box, _slot, _detail.Level));
-        _power = PowerOf(Session.GetTuneLimits(_box, _slot));
+        _power = PowerOf(HaXMode.LimitsFor(Session.GetTuneLimits(_box, _slot)));
     }
 
     private (int, int)? PowerOf(TuneLimits limits)
@@ -111,7 +111,7 @@ internal sealed partial class DialEditor
 
     private async Task PickNatureAsync()
     {
-        if (Session.GetTuneLimits(_box, _slot).NatureWhy is { } why) { await EditorMenu.ShowAsync(_host, "Nature", why, "OK"); return; }
+        if (HaXMode.LimitsFor(Session.GetTuneLimits(_box, _slot)).NatureWhy is { } why) { await EditorMenu.ShowAsync(_host, "Nature", why, "OK"); return; }
         var preview = NaturePicker.Service?.PreviewSlot(Session, _box, _slot);
         if (await NaturePicker.ShowAsync(_host, _data.NatureNames, _detail.Nature, preview) is { } pick && pick.Id != _detail.Nature) Apply(new EntityEdit(Nature: pick.Id));
     }
@@ -193,7 +193,7 @@ internal sealed partial class DialEditor
 
     private void ReadStats()
     {
-        var limits = Session.GetTuneLimits(_box, _slot);
+        var limits = HaXMode.LimitsFor(Session.GetTuneLimits(_box, _slot));
         _tune = new(limits, TuneValues.Of(Session, _box, _slot, _detail, limits.Kind), limits.GameBoy ? "DV" : "IV",
             limits.Kind switch { TrainingKind.StatExp => "Exp", TrainingKind.Awakening => "AV", TrainingKind.Grit => "Grit", _ => "EV" },
             limits is { Kind: TrainingKind.EVs, TrainingWhy: null } && Ask(() => StrategyService.GameOf(Session)) is not null);
@@ -312,7 +312,7 @@ internal sealed partial class DialEditor
     private async Task ReadyAsync()
     {
         var part = PartOf(_num);
-        var limits = Session.GetTuneLimits(_box, _slot);
+        var limits = HaXMode.LimitsFor(Session.GetTuneLimits(_box, _slot));
         var now = TuneValues.Of(Session, _box, _slot, Session.ReadEntity(_box, _slot), limits.Kind);
         Func<int, IReadOnlyList<int>?>? power = limits.IvChoices is null && InfoPickers.Info is { } info && info.GetHiddenPowerType(Session, now.IVs) is not null ? type => info.GetIVsForHiddenPower(Session, now.IVs, type) : null;
         var sets = part == TunePart.Training ? ReadySets.Training(limits, now) : ReadySets.IVs(limits, now, power);

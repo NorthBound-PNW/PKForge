@@ -37,7 +37,7 @@ internal sealed partial class DialEditor
     {
         var d = _detail;
         var natured = Session.Generation >= 3;
-        var limits = Session.GetTuneLimits(_box, _slot);
+        var limits = HaXMode.LimitsFor(Session.GetTuneLimits(_box, _slot));
         var met = Ask(() => Session.GetMetInfo(_box, _slot));
 
         Pairs(43, 42,
@@ -202,7 +202,7 @@ internal sealed partial class DialEditor
     private void Stats()
     {
         var d = _detail;
-        var limits = Session.GetTuneLimits(_box, _slot);
+        var limits = HaXMode.LimitsFor(Session.GetTuneLimits(_box, _slot));
         var now = TuneValues.Of(Session, _box, _slot, d, limits.Kind);
         var classic = limits.GameBoy;
         var b = Session.GetBaseStatsAt(_box, _slot);

@@ -226,7 +226,7 @@ internal sealed partial class SettingsPage : TouchOverlay
         s.Values(X + 86, s.Out, 250, 292, [.. ivs.Select(TrainerProfileStore.IvLabel)], Array.IndexOf(ivs, trainers.GeneratedIvs), i => Set(() => trainers.SetGeneratedIvs(ivs[i])));
 
         half = X + (s.End(328) - X) / 2;
-        s.Act(X, half - 3, 304, 352, "art_export", "Export all PKForge data", Do(SettingsDeed.ExportData), "One .zip, for another device.", iconScale: 2);
+        s.Act(X, half - 3, 304, 352, "art_export", "Export all PKForge data", Do(SettingsDeed.ExportData), "One .zip backup; restore it here or elsewhere.", iconScale: 2);
         s.Act(half, s.Out, 304, 352, "px_import", "Import PKForge data", Do(SettingsDeed.ImportData), "Added to what is here.", iconScale: 2);
     }
 
