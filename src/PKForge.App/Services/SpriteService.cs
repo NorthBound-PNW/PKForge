@@ -215,6 +215,12 @@ public sealed class SpriteService : ISpriteService
         while (_cache.Count > MaxCacheEntries && _eviction.TryDequeue(out var oldest)) _cache.Remove(oldest);
     }
 
+    private static bool HasInternet()
+    {
+        try { return Connectivity.Current.NetworkAccess is NetworkAccess.Internet or NetworkAccess.ConstrainedInternet; }
+        catch { return false; }
+    }
+
     public SpriteService() => ArtMemory.OnTrim(this, () =>
     {
         lock (_gate)
@@ -261,7 +267,7 @@ public sealed class SpriteService : ISpriteService
             // Bundled art is the offline fallback. Do not leave a view waiting for an HTTP timeout
             // when this optional version-specific image is neither cached nor known to be absent.
             if (!File.Exists(diskPath) && !File.Exists(none)
-                && Connectivity.Current.NetworkAccess is not (NetworkAccess.Internet or NetworkAccess.ConstrainedInternet))
+                && !HasInternet())
             {
                 _versionRetryAfter[key] = DateTime.UtcNow.AddMinutes(1);
                 return true;
