@@ -59,7 +59,9 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.PKFORGE_ANDROID_KEY_PASSWORD }}
         run: |
           configuration="Debug"
-          signing_args=(-p:AndroidKeyStore=false)
+          # The PR APK is installed by sideloading, not by Visual Studio deployment.
+          # Embed the managed assemblies and use a distinct package so it can coexist with a release install.
+          signing_args=(-p:AndroidKeyStore=false -p:DiagnosticBuild=true)
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
             configuration="Release"
             signing_args=(
