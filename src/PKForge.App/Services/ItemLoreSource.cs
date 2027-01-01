@@ -86,6 +86,7 @@ public static class ItemLoreSource
     {
         try { await File.WriteAllTextAsync(path, "not-found").ConfigureAwait(false); }
         catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     private static bool IsFreshMiss(string path)
