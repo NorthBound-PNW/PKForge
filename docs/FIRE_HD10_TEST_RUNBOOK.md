@@ -384,3 +384,7 @@ The native local-time helper now also supplies an offset-aware local timestamp f
 - Add/refresh the standard and live Poképark widgets and compare their day/night/local-time behavior.
 
 Do not use the only copy of a save for write/restore testing.
+ 
+## Packaged Fire HD 10 checks
+
+The final APK verifier must report `minSdk=22`, `largeHeap=true`, the embedded managed payload and both ARM ABI payloads, with all ABI libraries uncompressed. During large-box and dex navigation, confirm the tablet remains responsive with its 512-entry artwork-cache cap. Previously displayed art may be decoded again after eviction, but cache pressure must not cause a restart or affect saves.
