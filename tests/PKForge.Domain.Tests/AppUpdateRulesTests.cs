@@ -24,7 +24,6 @@ public sealed class AppUpdateRulesTests
         Assert.True(AppUpdateRules.ShouldPromptAutomatically("1.3.0", "1.4.0", "1.3.1"));
         Assert.False(AppUpdateRules.ShouldPromptAutomatically("1.3.0", "1.3.0", ""));
     }
-}
 
     [Theory]
     [InlineData("org.pkforge.app", false)]
@@ -36,3 +35,4 @@ public sealed class AppUpdateRulesTests
     [InlineData(null, false)]
     public void Identifies_only_diagnostic_or_debug_package_channels(string? packageName, bool expected) =>
         Assert.Equal(expected, AppUpdateRules.IsDiagnosticPackageName(packageName));
+}
