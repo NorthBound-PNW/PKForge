@@ -101,7 +101,7 @@ public static partial class ItemText
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
         return false;
-    } }
+    }
 
     /// <summary>The last English bag text, on one line; else the short effect.</summary>
     private static string? Latest(JsonElement item)
