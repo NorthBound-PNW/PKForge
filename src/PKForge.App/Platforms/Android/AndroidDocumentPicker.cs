@@ -185,7 +185,6 @@ public sealed class AndroidDocumentPicker : Java.Lang.Object, IDocumentPicker
             if (requestCode != MultiRequestCode || _pendingMany is null) return false;
             pending = _pendingMany;
             _pendingMany = null;
-            _manyLaunched = false;
             registration = _manyCancellationRegistration;
             _manyCancellationRegistration = default;
         }
@@ -234,7 +233,6 @@ public sealed class AndroidDocumentPicker : Java.Lang.Object, IDocumentPicker
             if (requestCode != RequestCode || _pending is null) return false;
             pending = _pending;
             _pending = null;
-            _singleLaunched = false;
             registration = _cancellationRegistration;
             _cancellationRegistration = default;
         }
