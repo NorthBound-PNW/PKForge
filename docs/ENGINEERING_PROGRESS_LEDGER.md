@@ -170,3 +170,18 @@ For each work session append/update:
 
 - Added #109 Android 15 home-screen widget complaint to the issue register. It is platform-specific to a Galaxy A14 / Android 15 and is not a Fire OS 5 save-editing blocker; leave low priority until target compatibility is stable.
 - Reviewed all currently open upstream issues. Remaining open items are predominantly feature requests or hack-support requests; the audit keeps them separate from reproduced defects.
+
+
+## 2027-01-01 follow-up — RetroArch and emulator compatibility
+
+- User confirmed GitHub Actions/workflows have now been enabled on the fork. Workflow metadata is active (build, workflow id 476497136), but the repository still reports zero runs and the current PR head has zero check-runs. This is not a passing CI result. A new branch commit is being used to trigger the PR workflow after enabling Actions.
+- User's intended game sequence: FireRed (GBA), Emerald (GBA), HeartGold (DS), Platinum (DS), Black (DS), Black 2 (DS). Existing emulator setup is RetroArch; prior setup installed Gambatte and gpSP. The previous recommendation was mGBA for GBA; DS core/app is not yet selected.
+- Source review confirms this fork already has a RetroArch integration:
+  - EmulatorKind.RetroArch is a persisted emulator type.
+  - AndroidEmulatorScanner handles RetroArch as a flat recursive save tree, searches the linked folder and per-core saves/core folders, and excludes states and ROM folders to keep scanning fast.
+  - Candidate extensions include .sav, .srm, .dsv, .dat, .bin, etc.; each candidate is accepted only after parsing its actual bytes, not by extension alone.
+  - SaveEngine unwraps RetroArch rzip battery-save containers before parsing and re-wraps them after edits. The wrapper validates chunk sizes, checksums, truncation, and a 32 MB cap.
+  - Existing Engine tests cover rzip encode/decode/repack, malformed container rejection, Gen 3 RTC trailers inside/outside RetroArch rzip, DS .dsv raw/DeSmuME footer handling, and edit/reopen preservation. These are source-reviewed only; still unexecuted.
+- Compatibility conclusion: RetroArch is an explicitly supported save source in the current codebase, and the planned GBA/DS generations are within PKForge's save-engine coverage. That does not yet prove each Android RetroArch core's exact on-disk save location, naming, or Fire OS SAF behavior. The actual linked RetroArch folder and real copied save files must be tested. Save states (.state, .state1, etc.) are not battery saves and must never be imported as PKForge save files.
+- Safety workflow: close the game/content in RetroArch after making an in-game save before opening/editing the battery save in PKForge; do not leave the core running while PKForge writes, because the emulator can overwrite the editor's changes on exit. Always make a separate copy before first test and verify the edited save by reopening it in RetroArch.
+- CI state: Actions is now reported enabled by user, but no run has yet appeared. Inspect the newly triggered PR run and fix any failures; do not mark tests verified until logs show green results.
