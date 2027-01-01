@@ -241,3 +241,15 @@ For each work session append/update:
   - 13 native libraries under armeabi-v7a and 13 under arm64-v8a, matching library name sets; each ELF class and machine matches its ABI. libSkiaSharp, libmonodroid and libxamarin-app are present for both.
 - Added scripts/verify-fire-hd10-apk.py, a dependency-free binary-manifest and ELF verifier. It has been executed against the exact APK and passed. CI now runs this verifier after APK build and before artifact upload, enforcing package id, minSdk <=22, both ABI payloads, critical libraries and ELF class/machine on every run.
 - Physical install/launch on KFSUWI / Fire OS 5 remains unverified. The artifact has the expected ABI and manifest settings but targetSdk36/MAUI runtime compatibility on Android 5.1 must still be physically tested. Do not mark the tablet acceptance gate complete until install, launch, memory, offline, SAF and save round-trip steps pass.
+
+
+## 2027-01-01 follow-up — CI and Fire HD 10 APK gate confirmed green
+
+- Latest full CI run: [53115390984](https://github.com/NorthBound-PNW/PKForge/actions/runs/53115390984), commit b6c04941c1edfa0f2c775c85a553c6b315c6ffab — completed success.
+- Domain tests: 2,688 passed, 0 failed, 0 skipped. Engine tests: 3,111 passed, 0 failed, 0 skipped.
+- MAUI Android Debug APK build succeeded.
+- New CI verifier step `Verify Fire HD 10 APK compatibility` also passed: package `org.pkforge.app`, minSdk 21, targetSdk 36, 13 ARMv7/ELF32 and 13 ARM64/ELF64 libraries, matching native library sets. This verifies the APK payload automatically on subsequent builds.
+- Artifact: `pkforge-apk`, id 18391988505, approximately 67.6 MiB (70,851,574 bytes), expires 2027-01-04 08:55:42 UTC. Download from the run's Artifacts section. It is an unsigned-for-release Debug build (Android debug signature), not a public release package.
+- PR #1 is still open and draft; no changes have been merged to main.
+- Next acceptance gate is physical Fire HD 10 testing: clean install/launch on Fire OS 5.7.1.0, confirm app survives startup, link the actual RetroArch Save Files folder through Android's folder picker, scan a disposable GBA save and a DS save, edit/reopen, round-trip each through its actual RetroArch core, then repeat with Wi-Fi disabled. Validate storage/memory, backup/restore and export via SAF as described in the runbook.
+- Device-runtime warning remains: API22 and ARMv7 payload have passed static/build validation, but MAUI 10 runtime compatibility on Android 5.1/Fire OS 5 and targetSdk 36 behavior are not proven until install/launch succeeds on the tablet.
