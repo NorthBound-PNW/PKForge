@@ -248,12 +248,19 @@ public sealed partial class LegalizerService : ILegalizerService
         var analysis = new LegalityAnalysis(current);
         if (current.IsEgg || current.WasEgg)
         {
+            EnsureAutoModConfigured();
             lock (TrainerGenerationLock)
             using (new AutoModTrainerScope(save))
                 return save.Legalize(current.Clone(), analysis);
         }
         if (RegenerateAtOrigin(save, current, analysis, shinyKind) is { } atOrigin)
             return atOrigin;
+
+        // Repair uses AutoMod's source-built plugin just like generation does. Enable its
+        // development mode before the first direct Legalize call: the normal NuGet-version
+        // check is not meaningful when both projects are compiled from the pinned submodules.
+        EnsureAutoModConfigured();
+
         // The analysis's best match for a broken caught Pokémon is often an egg (eggs fit any
         // PID): handing it over would put the egg first. Only a real catch leads the search.
         var lead = analysis.EncounterOriginal is IEncounterEgg ? null : analysis;
