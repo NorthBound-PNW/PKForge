@@ -7,6 +7,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Only the newest commit on a PR needs a full test/build run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test-and-build:
     permissions:
