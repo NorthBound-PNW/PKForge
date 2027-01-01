@@ -143,6 +143,8 @@ The first physical launch of the self-contained diagnostic APK no longer aborts 
 
 The next diagnostic build adds checkpoints around the full HomePage service graph and major constructor stages. It also brackets the diagnostic-only `getprop debug.pkforge.touch` read, which runs the first time the Home page queries the selected play style.
 
+Each Actions diagnostic APK now receives a per-run package ID (`org.pkforge.app.diag{run-id}a{attempt}`). Hosted runners produce different default debug-signing certificates, so a fixed diagnostic package could not reliably be updated with `adb install -r`. Unique run IDs allow installations to coexist without uninstalling the previous diagnostic app or modifying the original app.
+
 Startup initialization was reduced without changing core editor behavior:
 - PKHeX English `GameStrings` are lazy in both `LegalizerService` and the startup-registered `LegalityAssistService.Shared`.
 - AutoMod process-wide switches are configured once immediately before the first AutoMod generation operation.
