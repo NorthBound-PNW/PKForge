@@ -1,3 +1,4 @@
+using Microsoft.Maui.Networking;
 using System.Text.Json;
 using PKForge.Domain;
 
@@ -61,6 +62,7 @@ public sealed class PokeparkWeatherService
     public async Task<IReadOnlyList<ParkPlace>?> SearchAsync(string query, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(query)) return [];
+        if (!HasInternet()) return null;
         try
         {
             var places = ParkRealWeather.ParsePlaces(await Http.GetStringAsync(ParkRealWeather.GeocodeUrl(query, ParkRealWeather.SearchCount), cancellationToken));
@@ -68,6 +70,12 @@ public sealed class PokeparkWeatherService
             return places;
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or OperationCanceledException) { return null; }
+    }
+
+    private static bool HasInternet()
+    {
+        try { return Connectivity.Current.NetworkAccess is NetworkAccess.Internet or NetworkAccess.ConstrainedInternet; }
+        catch { return false; }
     }
 
     /// <summary>The last reading kept, whatever its age.</summary>
@@ -96,9 +104,11 @@ public sealed class PokeparkWeatherService
         if (City is not { } city) return null;
         var place = Place;
         if (Current is { } current && ParkRealWeather.Fresh(current, city, DateTimeOffset.Now)) return current;
+        if (!HasInternet()) return null;
         if (Interlocked.Exchange(ref _busy, 1) == 1) return Current;
         try
         {
+            if (!HasInternet()) return null;
             double latitude, longitude;
             if (place is not null) (latitude, longitude) = (place.Latitude, place.Longitude);
             else if (Current is { } known) (latitude, longitude) = (known.Latitude, known.Longitude);
