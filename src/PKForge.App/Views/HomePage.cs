@@ -412,8 +412,13 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
             _ = Task.Run(async () => await spriteDownloader.FetchAddOnsQuietlyAsync().ConfigureAwait(false));
         }
         // The lower screen shows the shelf's highlighted game while Home is in front.
-        _secondClaim ??= IPlatformApplication.Current?.Services.GetService<SecondScreenState>()?.Routes.CreateClaim(SecondScreenOwner.Home);
-        _secondClaim?.Activate();
+        // Resolving the display route and activating a native secondary display are optional:
+        // do them only after Home has yielded its first frame.
+        QueueAfterFirstFrame("secondary display claim", () =>
+        {
+            _secondClaim ??= IPlatformApplication.Current?.Services.GetService<SecondScreenState>()?.Routes.CreateClaim(SecondScreenOwner.Home);
+            _secondClaim?.Activate();
+        });
         if (!_eventsSubscribed)
         {
             App.Resumed += OnAppResumed;

@@ -356,3 +356,6 @@ adb logcat -d -v time | findstr /i "PKForgeBoot HomePage DsKit.GridBackground Ds
 Important expected markers include HomePage OnAppearing done, HomePage deferred ... done, DsKit.GridBackground first paint done, and, when the Setup Wizard is due, SetupWizard first PaintSurface done. If a marker has an enter without its matching done, preserve that boundary. A successful CI build is not physical API 22 acceptance.
 
 After a usable Home screen is confirmed, continue with offline operation, SAF folder/file access, backup/restore, memory/performance, and disposable RetroArch GBA/DS save round-trips. Never test writes on the only original save.
+
+
+The HomePage secondary-display route claim and activation are also deferred until after the first Home frame; the lower-display `ShowSoon` action follows the same queue. No optional external-display service is resolved/activated synchronously in the first-frame path.
