@@ -42,15 +42,30 @@ Acceptance:
 
 ## 3. Install and capture startup behavior
 
+PowerShell:
+
 ```powershell
 adb install -r .\PKForge.apk
-adb shell am force-stop org.pkforge.app.debug
 adb logcat -c
+adb shell am force-stop org.pkforge.app.debug
 adb shell monkey -p org.pkforge.app.debug 1
-Start-Sleep -Seconds 20
-adb logcat -d -v time | Select-String -Pattern "AndroidRuntime|FATAL EXCEPTION|mono|monodroid|PKForge|SkiaSharp"
+Start-Sleep -Seconds 15
+adb logcat -d -v time | Select-String -Pattern "PKForgeBoot|PKForge|AndroidRuntime|FATAL EXCEPTION|Caused by:|NoClassDefFoundError|JobIntentService"
 adb shell dumpsys meminfo org.pkforge.app.debug
 ```
+
+Command Prompt (CMD), which also keeps the output compact enough to paste into chat:
+
+```bat
+adb install -r .\PKForge.apk
+adb logcat -c
+adb shell am force-stop org.pkforge.app.debug
+adb shell monkey -p org.pkforge.app.debug 1
+timeout /t 15 >nul
+adb logcat -d -v time | findstr /i /c:"PKForgeBoot" /c:"PKForge" /c:"AndroidRuntime" /c:"FATAL EXCEPTION" /c:"Caused by:" /c:"NoClassDefFoundError" /c:"JobIntentService"
+```
+
+The current diagnostic build emits ordered markers for each startup dependency (`startup resolve ... enter/done`), then for HomePage construction and the diagnostic touch-mode property read. The last marker identifies the stage that did not return. Do not use an old APK's log as evidence for a newer source revision.
 
 Acceptance:
 - install succeeds without ABI incompatibility.
