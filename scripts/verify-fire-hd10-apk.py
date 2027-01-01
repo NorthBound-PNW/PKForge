@@ -65,8 +65,10 @@ def verify(path):
         # The PR diagnostic package is unique per Actions run/attempt because each hosted
         # runner creates a different debug signing certificate. This permits side-by-side
         # installs without uninstalling an earlier diagnostic build or touching its data.
-        diagnostic_package = isinstance(package, str) and re.fullmatch(
-            r"org\.pkforge\.app\.diag[0-9]+a[0-9]+", package
+        diagnostic_package = package == "org.pkforge.app.debug" or (
+            isinstance(package, str) and re.fullmatch(
+                r"org\.pkforge\.app\.diag[0-9]+a[0-9]+", package
+            )
         )
         if package != "org.pkforge.app" and not diagnostic_package:
             raise ValueError(f"Unexpected package: {package}")
