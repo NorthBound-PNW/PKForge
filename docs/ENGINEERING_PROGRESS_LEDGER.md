@@ -463,3 +463,15 @@ Combined source changes:
 - Optional music autostart, crash prompt, setup overlay, gamepad registration and secondary-display startup are queued after the Home page yields its first frame. The optional add-on fetch starts off the UI thread. The local save scan remains scheduled at launch.
 
 This is a combined compatibility pass, not a claim that every API 22 issue is now resolved. The next current-head CI run must pass all tests, Android build and APK verifier before the new artifact is approved. The tablet must then confirm a visible Home/setup screen. Keep original org.pkforge.app, RetroArch and every save untouched; retain one diagnostic package at a time. PR #1 remains draft and unmerged.
+
+## 2027-01-01 Fire HD 10: production startup and memory-pressure pass
+
+The follow-up audit found two production/diagnostic mismatches and one avoidable memory-pressure gap:
+
+- .NET 10 enables JNI marshal methods by default and documents startup hangs as a possible symptom. The earlier diagnostic configuration disabled this path, but production builds did not. The setting is now in the main Android property group, so release and diagnostic builds share the conservative JNI startup path.
+- The Fire HD 10 has 2 GB RAM and a small default 128 MB app heap. The Android manifest now requests `largeHeap=true`; this raises the process heap ceiling when Android can provide it, but does not reserve RAM or guarantee that the system can satisfy the request.
+- The previous memory callback discarded artwork caches only from `TrimMemory.Background`. It now also responds to `TrimMemory.RunningLow`, which API 22 provides, allowing the app to release rebuildable image caches before it has moved to the background. Save files and persistent user data are not cleared.
+
+The APK verifier now parses the compiled `application` manifest element and requires the `largeHeap` boolean in addition to the existing min-SDK, ABI/ELF, embedded assembly and uncompressed-library checks. The current-head CI run must pass all test suites, Android Debug build, and this stricter verifier before the next tablet install is recommended.
+
+Residual risk: .NET 10 MAUI recommends API 24 for new projects because Java default-interface-method desugaring can produce runtime failures below API 24. This project remains min API 21 so the API 22 Fire HD 10 can install it; D8/desugaring are enabled, but only a physical API 22 test can establish runtime compatibility. Keep original `org.pkforge.app`, RetroArch and all saves untouched; keep the PR draft and unmerged.
