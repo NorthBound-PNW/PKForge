@@ -307,3 +307,7 @@ This is a targeted scan of Android platform and launch/primary service paths, no
 ### Heap-aware sprite cache bound
 
 The general sprite cache now consults Android's `ActivityManager.LargeMemoryClass`. On a device with a large-heap class of 256 MB or less (the Fire HD 10 is documented at 256 MB), it keeps at most 512 decoded sprite entries; devices with a larger advertised large heap retain the 1,024-entry cap. This is a count bound rather than an exact byte budget, but it reduces accumulation on the known tablet and the memory-trim callback can clear it earlier. The APK verifier now requires minSdk 22 exactly and the compiled application manifest's `largeHeap=true` flag.
+
+### Transient bitmap-decode pressure
+
+The Fire HD 10's 256 MB large-heap class now uses a single SpriteService decode slot rather than allowing two or more simultaneous image decodes. Higher-memory devices retain the previous processor-based parallel decode limit. Combined with the 512-entry cache cap and the earlier `RunningLow` cache release, this reduces both transient and retained image-memory pressure. The trade-off on this tablet is that a burst of image loads may finish more gradually; it should not block the UI thread because sprite decoding remains on worker tasks.
