@@ -187,7 +187,34 @@ public sealed class StatusClock : Label
     private void Refresh()
     {
         App.Trace("StatusClock Format enter");
-        var text = Format(DateTime.Now);
+#if ANDROID
+        string text;
+        try
+        {
+            // Avoid DateTime.Now on legacy Android: resolving .NET local-time/time-zone data
+            // can block startup on older devices. Android's own formatter uses the device's
+            // locale, time zone and 12/24-hour preference (available since API 3).
+            App.Trace("StatusClock Android GetTimeFormat enter");
+            using var formatter = Android.Text.Format.DateFormat.GetTimeFormat(Android.App.Application.Context)
+                ?? throw new InvalidOperationException("Android did not provide a time formatter.");
+            App.Trace("StatusClock Android GetTimeFormat done");
+            App.Trace("StatusClock Android Date enter");
+            using var now = new Java.Util.Date();
+            App.Trace("StatusClock Android Date done");
+            text = formatter.Format(now);
+            App.Trace("StatusClock Android formatter Format done");
+        }
+        catch (Exception error)
+        {
+            App.Trace($"StatusClock Android format failed: {error.GetType().Name}");
+            text = "--:--";
+        }
+#else
+        App.Trace("StatusClock DateTime.Now enter");
+        var now = DateTime.Now;
+        App.Trace("StatusClock DateTime.Now done");
+        var text = Format(now);
+#endif
         App.Trace("StatusClock Format done");
         if (Text != text) Text = text;
     }
