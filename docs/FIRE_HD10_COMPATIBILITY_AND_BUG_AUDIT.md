@@ -184,3 +184,11 @@ The code now copies the small packaged stream into a managed byte array and call
 Revision `2340ee2b2e7e0a9a9cec59433b441cdcfb2a1ead`, Actions run [53141966072](https://github.com/NorthBound-PNW/PKForge/actions/runs/53141966072), passed **2,688 Domain tests and 3,112 Engine tests**, with no failures or skips. The Android Debug build succeeded with zero warnings/errors, and the APK compatibility verifier passed (minSdk 21; targetSdk 36; per-ABI managed assembly stores; required ARM native payload verified).
 
 The diagnostic APK package is `org.pkforge.app.diag53141966072a1`. It uses a managed byte-array handoff between MAUI's Android packaged-asset stream and Skia's PNG decoder. The APK has **not yet been physically retested** on KFSUWI/API 22; startup success and all remaining device acceptance checks are still pending.
+
+## 2027-01-01 API 22 follow-up: byte-array decode also stalls
+
+The new trace from `org.pkforge.app.diag53141966072a1` shows the packaged asset opens and the managed buffer completes at 237 bytes, but execution stops immediately after `bitmap decode enter`. Therefore both `SKBitmap.Decode(Stream)` and `SKBitmap.Decode(byte[])` have now been observed to stall on this API 22 device. The host-side PNG checks remain clean; this is not evidence of a corrupt asset. The earlier memory snapshot (about 66 MB PSS, no swap use) also does not suggest memory exhaustion.
+
+The current branch disables optional key-art PNG decoding on Android API 21–22. The existing `GlyphKey` control falls back to text; the painted-canvas `PaintKey` path now draws a vector key with its glyph. Android API 23+ retains pixel art. The fallback mode is selected once per process and logs once, avoiding repeated decode attempts and log spam.
+
+Implementation commit: `633404384b85b7fe87a5033f8db8076a8078fa8f`. CI for the final code revision is queued. Do not treat this as a fix until the next APK physically launches beyond the previous `Kit.KeyImage` stage and HomePage initialization completes. The remaining Fire OS 5 offline, SAF, backup/restore, memory and disposable-save acceptance tests are still outstanding.
