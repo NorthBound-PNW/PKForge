@@ -147,7 +147,7 @@ Each Actions diagnostic APK now receives a per-run package ID (`org.pkforge.app.
 
 Startup initialization was reduced without changing core editor behavior:
 - PKHeX English `GameStrings` are lazy in both `LegalizerService` and the startup-registered `LegalityAssistService.Shared`.
-- A follow-up review found that `AtLevelAsked` temporarily sets `APILegality.ForceLevel100for50` before calling the central generator. AutoMod defaults are now initialized at the outer generation wrapper before that temporary setting, so first use cannot overwrite the request. A regression test covers a level-50 Zacian request using the documented level-100 fallback.
+- A follow-up review found that `AtLevelAsked` temporarily sets `APILegality.ForceLevel100for50` before calling the central generator. AutoMod defaults are now initialized at the outer generation wrapper before that temporary setting, so first use cannot overwrite the request. A regression test covers a level-50 Solgaleo request in Sun/Moon using the documented level-100 fallback.
 - AutoMod process-wide switches are configured once immediately before the first AutoMod generation operation.
 - Optional Connectivity checks in version and Poképark sprite paths fail closed to offline behavior if the Connectivity provider itself throws.
 - Item-lore negative-cache writes ignore `UnauthorizedAccessException`, as they already ignored I/O failures.

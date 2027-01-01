@@ -41,15 +41,16 @@ public sealed class LegalizeEdgeTests
     }
 
     [Fact]
-    public void A_level_50_Zacian_request_uses_the_documented_level_100_fallback()
+    public void A_level_50_Solgaleo_request_uses_the_documented_level_100_fallback()
     {
-        var session = Blank(GameVersion.SW);
+        // Solgaleo's ordinary Sun/Moon encounter is level 55; level 50 exercises AutoMod's fallback.
+        var session = Blank(GameVersion.SM);
         var outcome = new LegalizerService().Generate(session, 0, 0,
-            new GenerationRequest((int)Species.Zacian, 50, false, null, null, null, null));
+            new GenerationRequest((int)Species.Solgaleo, 50, false, null, null, null, null));
 
         Assert.True(outcome.Success, outcome.Message);
         var made = session.SaveFile.GetBoxSlotAtIndex(0, 0);
-        Assert.Equal((ushort)Species.Zacian, made.Species);
+        Assert.Equal((ushort)Species.Solgaleo, made.Species);
         Assert.Equal(100, made.CurrentLevel);
     }
 
