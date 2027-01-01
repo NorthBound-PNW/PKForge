@@ -304,6 +304,7 @@ For each work session append/update:
 
 - Physical-device evidence from the previously installed diagnostic APK: Android/.NET and the MAUI builder complete; `App` construction completes; the last logged startup milestone was `resolving HomePage`. The supplied log contained no `FATAL EXCEPTION`, no ANR report and no stack trace. This localizes the stall to HomePage dependency resolution or construction, but does **not** identify a root cause.
 - Added diagnostic checkpoints around each service resolved by the Home-page dependency graph, the HomePage constructor's major build stages, the first touch-mode read, and the diagnostic `getprop` subprocess. These checkpoints are intended to replace broad, repeated logcat captures with one short startup trace.
+- CI diagnostic APKs now use a package ID unique to each workflow run/attempt (`org.pkforge.app.diag{run-id}a{attempt}`). Hosted runners create different debug-signing certificates, so a fixed package ID could fail to update with `adb install -r`. Unique IDs allow new builds to install side-by-side without uninstalling earlier diagnostics or touching the original app's data. The APK verifier and physical-test runbook now validate/read the package ID from the APK.
 - Removed avoidable PKHeX initialization from the startup path:
   - `LegalizerService` now loads English `GameStrings` only when a generation/legality action needs those names.
   - AutoMod global switches are initialized once, immediately before the first AutoMod generation call rather than when the legalizer service is constructed.
