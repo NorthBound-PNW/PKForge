@@ -350,3 +350,26 @@ For each work session append/update:
 - Diagnostic package: `org.pkforge.app.diag53141966072a1`; launcher label: `PKForge Diagnostics 53141966072`.
 - Artifact `pkforge-apk`: ID **18402656994**, ZIP size **168,239,581 bytes**, ZIP SHA-256 `e9f15de2e162facabdd48c665a3cf8995dd474c6ccd390c9a527e10e4b084aa7`; expires 2027-01-04 13:06:07 UTC.
 - This build changes the key-art load path from `SKBitmap.Decode(Stream)` to a managed stream copy followed by `SKBitmap.Decode(byte[])`. **Physical validation remains pending**: the new trace must show package-buffer completion, bitmap decode completion, and subsequent HomePage startup milestones. Do not merge/release or call the Fire HD 10 fix complete until the device confirms startup and the remaining SAF/offline/backup/save-round-trip tests pass.
+
+## 2027-01-01 Fire HD 10: Skia byte-array decoder also stalls
+
+The next physical trace from diagnostic package `org.pkforge.app.diag53141966072a1` advances past asset open and managed stream buffering:
+
+- `package open done`
+- `package buffer done (237 bytes)`
+- `bitmap decode enter`
+
+It never reports `bitmap decode done`. This disproves the first mitigation's working hypothesis: the hang is not limited to Skia's adapter for MAUI's Android asset stream. The byte-array overload `SKBitmap.Decode(byte[])` also stalls on KFSUWI / Fire OS 5.7.1.0 / Android API 22. The process remains alive; earlier memory evidence was approximately 66 MB PSS with no swap use. The two small source PNGs independently pass host-side structure/CRC checks and decode successfully outside the tablet.
+
+### API 21–22 compatibility fallback
+
+The key PNGs are decorative, not required for editing or save integrity. The current branch therefore avoids invoking Skia's PNG decoder at all on Android API 21–22:
+
+- `KeyImage` returns no cached image on API 21–22, with a one-time compatibility trace.
+- `GlyphKey` uses its existing MAUI text-label fallback.
+- `PaintKey` draws a small vector key plate and the actual glyph through the existing Skia text renderer, so canvas prompts remain legible without the PNG.
+- Android API 23 and newer keep the original pixel-art PNG rendering path.
+
+Code commit: `633404384b85b7fe87a5033f8db8076a8078fa8f`. The final code revision's CI run is queued as of this ledger update. Automated test/build validation and physical acceptance must be recorded separately. The next tablet build must prove that HomePage gets past key creation; a later stall must be diagnosed from its own last completed startup marker.
+
+**Still not accepted:** Fire OS 5 startup, offline workflows, SAF access, backup/restore, memory/performance, and disposable GBA/DS save round-trips. Keep the original PKForge app, RetroArch and all original saves untouched. PR #1 remains draft and unmerged.
