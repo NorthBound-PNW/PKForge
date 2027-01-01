@@ -605,8 +605,7 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
         var decor = Platform.CurrentActivity?.Window?.DecorView;
         if (decor is not null)
         {
-            var observer = decor.ViewTreeObserver;
-            if (observer.IsAlive)
+            if (decor.ViewTreeObserver is { IsAlive: true } observer)
             {
                 FirstDrawListener? listener = null;
                 listener = new FirstDrawListener(decor, () =>
@@ -645,8 +644,8 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
             // View.Post executes after the drawing traversal has returned.
             view.Post(() =>
             {
-                var observer = view.ViewTreeObserver;
-                if (observer.IsAlive) observer.RemoveOnDrawListener(this);
+                if (view.ViewTreeObserver is { IsAlive: true } observer)
+                    observer.RemoveOnDrawListener(this);
                 afterDraw();
             });
         }

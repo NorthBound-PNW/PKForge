@@ -86,12 +86,20 @@ public static class PksmIcons
             else
             {
                 using var bmp = AppBitmapDecoder.Decode(raw);
-                using var canvas = new SKCanvas(bmp);
-                using var paint = new SKPaint { Color = color.Value, BlendMode = SKBlendMode.SrcIn };
-                canvas.DrawRect(0, 0, bmp.Width, bmp.Height, paint);
-                using var img = SKImage.FromBitmap(bmp);
-                using var data = img.Encode(SKEncodedImageFormat.Png, 100);
-                result = data.ToArray();
+                if (bmp is null)
+                {
+                    // Keep the original valid PNG if this optional tint cannot be decoded.
+                    result = raw;
+                }
+                else
+                {
+                    using var canvas = new SKCanvas(bmp);
+                    using var paint = new SKPaint { Color = color.Value, BlendMode = SKBlendMode.SrcIn };
+                    canvas.DrawRect(0, 0, bmp.Width, bmp.Height, paint);
+                    using var img = SKImage.FromBitmap(bmp);
+                    using var data = img.Encode(SKEncodedImageFormat.Png, 100);
+                    result = data.ToArray();
+                }
             }
 
             Png[key] = result;
