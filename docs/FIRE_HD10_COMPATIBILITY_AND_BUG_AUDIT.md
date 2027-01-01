@@ -104,3 +104,21 @@ See the command-by-command [Fire HD 10 physical test runbook](FIRE_HD10_TEST_RUN
 - Preserve per-format storage constraints even when HaX Mode relaxes aggregate legality rules.
 - Never test destructive save edits against the only copy of a user's save.
 - Record evidence and unresolved limitations. A successful build is not proof of physical-device compatibility.
+
+
+## CI and APK verification update — 2027-01-01
+
+The first full GitHub Actions validation completed successfully on commit `4f68b8c9e6eeabe64eea7e4bda0547b53b918324`:
+
+- Domain tests: **2,679 passed; 0 failed; 0 skipped**.
+- Engine tests: **3,107 passed; 0 failed; 0 skipped**.
+- Android Debug APK: **build succeeded** and artifact uploaded.
+
+The artifact was inspected, not merely assumed:
+
+- Package: `org.pkforge.app`, version `3.3.2`.
+- Merged manifest: `minSdkVersion=21`, `targetSdkVersion=36`.
+- Native libraries: both `armeabi-v7a` and `arm64-v8a`; the SkiaSharp libraries are ELF32/ARM and ELF64/AArch64 respectively.
+- APK SHA-256: `e46378ae808b18642a616aefea37052b266f985857b960c6822d64794fc16730`.
+
+**Scope of this verification:** that commit includes the compatibility/offline fixes and the earlier regression tests. It does not include the later explicit Nintendo DS test additions for HeartGold, Platinum, Black and Black 2. A run for that later commit is still pending. No Fire HD 10 install, launch, offline, SAF, memory, or save round-trip is yet verified. The declared API floor and ARMv7 libraries are necessary, not sufficient, for Fire OS 5 compatibility. The high target SDK (36) is another reason to require a physical install test.
