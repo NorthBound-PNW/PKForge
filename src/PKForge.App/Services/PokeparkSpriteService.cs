@@ -342,7 +342,7 @@ public sealed class PokeparkSpriteService
         {
             TrimDiskCache();
             _network.Release();
-            List<Action> listeners;
+            List<Action> listeners = [];
             lock (_gate)
             {
                 if (generation == _cacheGeneration)
@@ -361,7 +361,8 @@ public sealed class PokeparkSpriteService
                 }
                 // A memory trim can invalidate a load in flight. Retire its callback safely,
                 // but do not repopulate the cache with pre-trim native bitmaps.
-                if (!_pending.Remove(key, out listeners)) listeners = [];
+                if (_pending.Remove(key, out var queuedListeners) && queuedListeners is not null)
+                    listeners = queuedListeners;
             }
             foreach (var listener in listeners)
                 try { listener(); } catch (Exception) { /* A closed view must not crash a background load. */ }

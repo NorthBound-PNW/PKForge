@@ -12,10 +12,8 @@ public sealed class AndroidDocumentPicker : Java.Lang.Object, IDocumentPicker
     private readonly object _gate = new();
     private TaskCompletionSource<PickedDocument?>? _pending;
     private CancellationTokenRegistration _cancellationRegistration;
-    private bool _singleLaunched;
     private TaskCompletionSource<IReadOnlyList<PickedDocument>>? _pendingMany;
     private CancellationTokenRegistration _manyCancellationRegistration;
-    private bool _manyLaunched;
 
     public ValueTask<PickedDocument?> PickSaveAsync(CancellationToken cancellationToken = default)
     {
@@ -30,7 +28,6 @@ public sealed class AndroidDocumentPicker : Java.Lang.Object, IDocumentPicker
             if (_pending is not null || _pendingMany is not null)
                 throw new InvalidOperationException("A file picker is already open.");
             _pending = pending;
-            _singleLaunched = false;
         }
 
         // Register outside the lock: Register invokes synchronously when cancellation races
@@ -54,13 +51,11 @@ public sealed class AndroidDocumentPicker : Java.Lang.Object, IDocumentPicker
                 if (ReferenceEquals(_pending, pending))
                 {
                     _pending = null;
-                    _singleLaunched = false;
                     abandonedRegistration = _cancellationRegistration;
                     _cancellationRegistration = default;
                 }
                 canceledBeforeLaunch = true;
             }
-            else _singleLaunched = true;
         }
         abandonedRegistration.Dispose();
         if (canceledBeforeLaunch)
@@ -89,7 +84,6 @@ public sealed class AndroidDocumentPicker : Java.Lang.Object, IDocumentPicker
             if (_pending is not null || _pendingMany is not null)
                 throw new InvalidOperationException("A file picker is already open.");
             _pendingMany = pending;
-            _manyLaunched = false;
         }
 
         var registration = cancellationToken.Register(() => CancelMany(pending, cancellationToken));
@@ -107,13 +101,11 @@ public sealed class AndroidDocumentPicker : Java.Lang.Object, IDocumentPicker
                 if (ReferenceEquals(_pendingMany, pending))
                 {
                     _pendingMany = null;
-                    _manyLaunched = false;
                     abandonedRegistration = _manyCancellationRegistration;
                     _manyCancellationRegistration = default;
                 }
                 canceledBeforeLaunch = true;
             }
-            else _manyLaunched = true;
         }
         abandonedRegistration.Dispose();
         if (canceledBeforeLaunch)
@@ -158,7 +150,6 @@ public sealed class AndroidDocumentPicker : Java.Lang.Object, IDocumentPicker
             if (ReferenceEquals(_pending, pending))
             {
                 _pending = null;
-                _singleLaunched = false;
                 registration = _cancellationRegistration;
                 _cancellationRegistration = default;
             }
@@ -176,7 +167,6 @@ public sealed class AndroidDocumentPicker : Java.Lang.Object, IDocumentPicker
             if (ReferenceEquals(_pendingMany, pending))
             {
                 _pendingMany = null;
-                _manyLaunched = false;
                 registration = _manyCancellationRegistration;
                 _manyCancellationRegistration = default;
             }

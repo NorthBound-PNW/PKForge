@@ -37,7 +37,7 @@ public sealed partial class HomePage
     /// <summary>The setup is over: what waited behind it comes now.</summary>
     internal void SetupOver()
     {
-        _updateCheckQueued = true;
+        Interlocked.Exchange(ref _updateCheckQueued, 1);
         _crashOffer = OfferCrashOnceAsync();
         Dispatcher.Dispatch(async () =>
         {

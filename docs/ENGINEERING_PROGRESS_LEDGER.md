@@ -4,3 +4,8 @@ undefined
 
 - Fixed a memory-pressure race in SpriteService: its low-memory callback previously cleared cache dictionaries but did not invalidate in-flight asynchronous workers. Added a cache-generation fence shared by ordinary sprites, balls, version sprites, Showdown fronts, shiny sprites and BDSP icons, plus a separate generation for the global Showdown icon sheet. Results from before a trim are discarded and disposed instead of inserted after memory trim. The icon-sheet waiter queue is released on trim so visible surfaces can ask again.
 - Moved final source-guard failure/success reporting to the actual end of the Python script. Previously AutopilotArt and SaveDial checks were placed after an early final block and could report success before those checks ran.
+
+
+## 2027-01-01 follow-up: first Android compile diagnostics
+
+- Run 53217068302 passed Domain tests (2,695), Engine tests (3,112) and the source guard, then failed the Android compile with seven errors. Fixed the two missing AppAssetImageCache imports, changed Home setup completion to atomically set the int update flag, supplied EditorLab's touch repaint callback to its asynchronous ribbon loader, made Pokepark's waiter-list extraction nullable-safe, and removed the now-unused single/multi picker launch flags.
