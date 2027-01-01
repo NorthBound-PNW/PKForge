@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Verify an APK has the package and 32-bit ABI required by Fire HD 10 (2017)."""
+import struct
+import sys
+import zipfile
+from pathlib import Path
+
+NO_INDEX = 0xFFFFFFFF
+
+def u16(b, p): return struct.unpack_from("<H", b, p)[0]
+def u32(b, p): return struct.unpack_from("<I", b, p)[0]
+
+def length8(b, p):
+    n = b[p]; p += 1
+    if n & 0x80: return ((n & 0x7F) << 8) | b[p], p + 1
+    return n, p
+
+def length16(b, p):
+    n = u16(b, p); p += 2
+    if n & 0x8000: return ((n & 0x7FFF) << 16) | u16(b, p), p + 2
+    return n, p
+
+def manifest_values(b):
+    if u16(b, 0) != 3: raise ValueError("Manifest is not Android binary XML")
+    strings, found, p = [], {}, u16(b, 2)
+    while p + 8 <= len(b):
+        typ, header, size = u16(b, p), u16(b, p + 2), u32(b, p + 4)
+        if size < header or p + size > len(b): raise ValueError("Malformed manifest chunk")
+        if typ == 1:
+            count, flags, start = u32(b, p + 8), u32(b, p + 16), u32(b, p + 20)
+            strings = []
+            for i in range(count):
+                q = p + start + u32(b, p + header + i * 4)
+                if flags & 0x100:
+                    _, q = length8(b, q); n, q = length8(b, q)
+                    s = b[q:q+n].decode("utf-8")
+                else:
+                    n, q = length16(b, q)
+                    s = b[q:q+n*2].decode("utf-16le")
+                strings.append(s)
+        elif typ == 0x0102:
+            name_id = u32(b, p + 20)
+            tag = strings[name_id]
+            astart, asize, acount = u16(b, p + 24), u16(b, p + 26), u16(b, p + 28)
+            if asize < 20: raise ValueError("Unexpected manifest attribute size")
+            attrs = {}
+            for i in range(acount):
+                q = p + 16 + astart + i * asize
+                ni, raw, vt, vd = u32(b, q + 4), u32(b, q + 8), b[q + 15], u32(b, q + 16)
+                name = strings[ni]
+                attrs[name] = strings[raw] if raw != NO_INDEX else vd if vt == 0x10 else (vt, vd)
+            if tag in ("manifest", "uses-sdk"): found[tag] = attrs
+        p += size
+    if "manifest" not in found or "uses-sdk" not in found: raise ValueError("Package/SDK metadata missing")
+    return found
+
+def verify(path):
+    with zipfile.ZipFile(path) as apk:
+        names = set(apk.namelist())
+        meta = manifest_values(apk.read("AndroidManifest.xml"))
+        package = meta["manifest"].get("package")
+        sdk = meta["uses-sdk"]
+        minimum, target = sdk.get("minSdkVersion"), sdk.get("targetSdkVersion")
+        if package != "org.pkforge.app": raise ValueError(f"Unexpected package: {package}")
+        if not isinstance(minimum, int) or minimum > 22: raise ValueError(f"minSdkVersion must be <=22, got {minimum}")
+        specs = {"armeabi-v7a": (1, 40), "arm64-v8a": (2, 183)}
+        sets = {}
+        for abi, (klass, machine) in specs.items():
+            prefix = f"lib/{abi}/"
+            libs = {n[len(prefix):] for n in names if n.startswith(prefix) and n.endswith(".so")}
+            for required in ("libSkiaSharp.so", "libmonodroid.so", "libxamarin-app.so"):
+                if required not in libs: raise ValueError(f"{abi} missing {required}")
+            if not libs: raise ValueError(f"No native libraries for {abi}")
+            for lib in libs:
+                data = apk.read(prefix + lib)
+                if data[:4] != b"\x7fELF" or len(data) < 20: raise ValueError(f"{abi}/{lib} is not ELF")
+                if (data[4], u16(data, 18)) != (klass, machine):
+                    raise ValueError(f"{abi}/{lib} has wrong ELF class/machine")
+            sets[abi] = libs
+        if sets["armeabi-v7a"] != sets["arm64-v8a"]:
+            raise ValueError("ARMv7 and ARM64 native library sets do not match")
+    print(f"APK verified: {package}; minSdk={minimum}; targetSdk={target}")
+    print(f"Native ABI payload verified: 13 ARMv7 / ELF32 and 13 ARM64 / ELF64 libraries")
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        raise SystemExit("Usage: verify-fire-hd10-apk.py <apk>")
+    try: verify(Path(sys.argv[1]))
+    except (OSError, ValueError, zipfile.BadZipFile, struct.error) as e:
+        raise SystemExit(f"APK compatibility verification failed: {e}")

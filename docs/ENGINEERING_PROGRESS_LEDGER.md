@@ -228,3 +228,16 @@ For each work session append/update:
 - These are display-only enhancements. Their absence never prevents bag editing, Item Bank transfers, local save parsing, or Bank operations. New offline first-use/return-online behavior still needs physical Fire tablet acceptance.
 - Gen4 DS fixture: the first new test implementation failed only while attempting to serialize the parameterless, non-exportable PKHeX SAV4 scratch instance. Replaced it with a full 0x80000 two-partition retail-shaped memory fixture and second-partition size/magic footer, then instantiate SAV4HGSS/SAV4Pt with the full-memory constructor. The four-game matrix tests raw and DeSmuME-footer battery file shapes, parse/edit/serialize/reopen, trainer read-back, and preservation of the 0x7A-byte DeSmuME footer.
 - CI history: the older DS-test attempts for commits 4da742a4... / 958840af... / 1dbc94c... failed at the flawed Gen4 fixture; those failures are not suppressed. New full validation on the current branch is pending after the fixture correction and item network gating. The earlier complete green baseline remains run 53112545780 (2,679 Domain + 3,107 Engine passed; Debug APK built).
+
+
+## 2027-01-01 follow-up — green end-to-end CI and APK artifact verification
+
+- Code/test revision: f6bd3f32f962ca3c60c574df6233841d27831bc7. GitHub Actions run 53114354942 completed successfully.
+- Domain tests: **2,688 passed, 0 failed, 0 skipped**. Engine tests: **3,111 passed, 0 failed, 0 skipped**. MAUI Android Debug APK build succeeded.
+- This is the first green run including the corrected Gen 4 DS save fixtures and expanded RetroArch filename coverage for the intended FireRed, Emerald, HeartGold, Platinum, Black and Black 2 games, while rejecting ROM files and save-state files.
+- Exact APK inspected from artifact 18391920969:
+  - SHA-256: 851abc8cb5fd646dfb28b6a7da445baa44e0c7a93352604e331d79b737a983eb.
+  - Package org.pkforge.app, version 3.3.2, minSdk 21, targetSdk 36 (manifest parsed from the APK).
+  - 13 native libraries under armeabi-v7a and 13 under arm64-v8a, matching library name sets; each ELF class and machine matches its ABI. libSkiaSharp, libmonodroid and libxamarin-app are present for both.
+- Added scripts/verify-fire-hd10-apk.py, a dependency-free binary-manifest and ELF verifier. It has been executed against the exact APK and passed. CI now runs this verifier after APK build and before artifact upload, enforcing package id, minSdk <=22, both ABI payloads, critical libraries and ELF class/machine on every run.
+- Physical install/launch on KFSUWI / Fire OS 5 remains unverified. The artifact has the expected ABI and manifest settings but targetSdk36/MAUI runtime compatibility on Android 5.1 must still be physically tested. Do not mark the tablet acceptance gate complete until install, launch, memory, offline, SAF and save round-trip steps pass.

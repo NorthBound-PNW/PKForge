@@ -88,6 +88,10 @@ jobs:
           actual=$(keytool -printcert -jarfile "${{ steps.apk.outputs.path }}" | tr -d '\r' | grep -m1 'SHA256:')
           echo "$actual"
           echo "$actual" | grep -Fq "$expected"
+      - name: Verify Fire HD 10 APK compatibility
+        env:
+          APK_PATH: ${{ steps.apk.outputs.path }}
+        run: python3 scripts/verify-fire-hd10-apk.py "$APK_PATH"
       - uses: actions/upload-artifact@v4
         if: github.ref_type != 'tag'
         with:

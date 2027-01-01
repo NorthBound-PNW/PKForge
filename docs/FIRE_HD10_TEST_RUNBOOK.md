@@ -152,3 +152,27 @@ The Bag and Item Bank can request optional item art, lore, and descriptions from
 3. Re-enable Wi-Fi and revisit an uncached item after the short retry window. Its art/lore/description should be eligible to download and cache.
 4. A genuinely missing item (HTTP 404) may use a longer negative cache. An offline or timed-out request must not become a long-lived 'item not found' result.
 5. Repeat after upgrading from an older app version: old empty .miss markers created by transient failures should be ignored/removed and retried while connected.
+
+
+## 10. Automated APK compatibility gate
+
+The repository includes `scripts/verify-fire-hd10-apk.py`. CI runs it after building and locating the Debug APK, before artifact upload. It parses the APK's binary Android manifest and checks minSdk, native ABI folders, required MAUI/SkiaSharp libraries, ELF class/machine, and matching native library name sets.
+
+To rerun on Windows (Python 3 required):
+
+```powershell
+py .\scripts\verify-fire-hd10-apk.py .\PKForge.apk
+```
+
+## 11. RetroArch core packages for this tablet
+
+Amazon lists the Fire HD 10 (2017, KFSUWI) as Android 5.1/API22 and 32-bit ABI. RetroArch distinguishes universal `com.retroarch`, 32-bit-only `com.retroarch.ra32`, and 64-bit-only `com.retroarch.aarch64`. Keep the current working RetroArch installation unless you verify the package/ABI first.
+
+Official ARMv7 Android core downloads:
+- GBA mGBA: https://buildbot.libretro.com/nightly/android/latest/armeabi-v7a/mgba_libretro_android.so.zip
+- DS DeSmuME 2015: https://buildbot.libretro.com/nightly/android/latest/armeabi-v7a/desmume2015_libretro_android.so.zip
+- DS DeSmuME: https://buildbot.libretro.com/nightly/android/latest/armeabi-v7a/desmume_libretro_android.so.zip
+
+Manual core-install instructions: https://docs.libretro.com/guides/download-cores/. The newer melonDS DS core lists Android arm64 only, so it is not a match for this tablet's 32-bit app ABI: https://github.com/EmulationOnline/libnds#compatibility.
+
+For the intended games, keep the existing gpSP first for FireRed/Emerald; mGBA is an alternative 32-bit GBA core if desired. For HeartGold, Platinum, Black and Black 2, start with DeSmuME 2015 and test the physical device before committing the playthrough to it. DeSmuME can also be tried if performance or compatibility requires it. These are compatible ABI candidates, not performance-verified on the Fire tablet.

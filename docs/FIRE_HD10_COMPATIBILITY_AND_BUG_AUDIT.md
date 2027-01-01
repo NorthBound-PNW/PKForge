@@ -127,3 +127,10 @@ The artifact was inspected, not merely assumed:
 ## Optional item data offline hardening — 2027-01-01
 
 The Bag and Item Bank have optional PokéAPI requests for item icons, lore and descriptive text (ItemArt, ItemLoreSource, ItemText). The branch now checks connectivity before those requests, preserves local caches, and returns quickly offline. Transient network failures use a short in-memory retry delay; only confirmed missing items are long-lived negative-cache entries. Legacy empty negative-cache files from older versions are discarded so a temporary offline miss does not stay hidden for hours. These services do not participate in save parsing, writes, Bank storage, or local transfers. Physical offline responsiveness still needs device testing.
+
+
+## CI and APK artifact verification update — 2027-01-01
+
+Run 53114354942 passed for revision f6bd3f32f962ca3c60c574df6233841d27831bc7: **2,688 Domain tests passed, 3,111 Engine tests passed, zero failures/skips**, and the Android Debug APK built successfully. The downloaded APK's binary manifest reports package org.pkforge.app, minSdk21 and targetSdk36. It contains 13 armeabi-v7a and 13 arm64-v8a shared libraries with matching names and correct ELF32/ARM versus ELF64/AArch64 headers. APK SHA-256: 851abc8cb5fd646dfb28b6a7da445baa44e0c7a93352604e331d79b737a983eb.
+
+The repository now includes scripts/verify-fire-hd10-apk.py and CI executes it before artifact upload. This protects the API22 minimum and 32-bit native payload from future accidental regressions. Physical Fire OS 5 install, launch and runtime compatibility remain a separate required acceptance step.
