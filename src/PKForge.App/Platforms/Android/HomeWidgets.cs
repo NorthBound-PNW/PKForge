@@ -131,14 +131,14 @@ public static class HomeWidgetStore
     {
         lock (DayLock)
         {
-            var (count, steps) = WalkerWidget.Today(WalkerDay, reading, DateOnly.FromDateTime(DateTime.Now), WalkerSteps.Boot);
+            var (count, steps) = WalkerWidget.Today(WalkerDay, reading, DateOnly.FromDateTime(DeviceTime.LocalDateTime), WalkerSteps.Boot);
             Save(count);
             return steps;
         }
     }
 
     /// <summary>Today's pedometer steps as last counted; 0 when nothing was counted today.</summary>
-    public static long Today => WalkerDay?.StepsOn(DateOnly.FromDateTime(DateTime.Now)) ?? 0;
+    public static long Today => WalkerDay?.StepsOn(DateOnly.FromDateTime(DeviceTime.LocalDateTime)) ?? 0;
     /// <summary>The egg widget's save: the one picked in the menu, or the last one opened.</summary>
     public static EggWidgetSnapshot? EggSnapshot(HomeWidgetSettings settings)
     {
@@ -474,10 +474,10 @@ public static class HomeWidgets
                 var partner = settings.Partner;
                 if (neutralIfEmpty && partner is null) return Neutral();
                 var (battery, charging) = Battery(context);
-                var mood = PartnerWidget.MoodAt(DateTime.Now, battery, charging);
+                var mood = PartnerWidget.MoodAt(DeviceTime.LocalDateTime, battery, charging);
                 using var sprite = partner is null ? null : await PartnerSpriteAsync(partner, live, fetch).ConfigureAwait(false);
                 var frames = Frames(2).Select(f =>
-                    HomeWidgetPaint.RenderPartner(partner, mood, battery, sprite, DateTime.Now, size, widthPx, heightPx, f, face)).ToArray();
+                    HomeWidgetPaint.RenderPartner(partner, mood, battery, sprite, DeviceTime.LocalDateTime, size, widthPx, heightPx, f, face)).ToArray();
                 var interval = mood switch { PartnerMood.Asleep => 1600, PartnerMood.Happy => 600, _ => 1000 };
                 return new WidgetPicture(frames, interval, partner is null ? PartnerWidget.EmptyLine : PartnerWidget.Line(partner, mood, battery));
             }
@@ -488,7 +488,7 @@ public static class HomeWidgets
                 var (names, interval) = EggWidget.Motion(view.Stage);
                 // A still egg needs one frame; a wobbling one, its four.
                 var count = names.Distinct().Count() == 1 ? 1 : 4;
-                var frames = Frames(count).Select(f => HomeWidgetPaint.RenderEgg(view, DateTime.Now, size, widthPx, heightPx, f, face)).ToArray();
+                var frames = Frames(count).Select(f => HomeWidgetPaint.RenderEgg(view, DeviceTime.LocalDateTime, size, widthPx, heightPx, f, face)).ToArray();
                 return new WidgetPicture(frames, interval, $"{view.Title}. {view.Line} {view.Detail}");
             }
         }
@@ -500,7 +500,7 @@ public static class HomeWidgets
         var snapshot = PokeparkWidgetPublisher.Read(context) ?? ParkWidgetSnapshot.Empty;
         var parkSize = size switch { HomeWidgetSizeHint.Small => ParkWidgetSize.Small, HomeWidgetSizeHint.Wide => ParkWidgetSize.Wide, _ => ParkWidgetSize.Large };
         var step = ParkWidgetPaint.StepFor(parkSize, widthPx, heightPx);
-        var view = ParkWidget.Compose(snapshot, parkSize, (widthPx + step - 1) / step, (heightPx + step - 1) / step, DateTime.Now);
+        var view = ParkWidget.Compose(snapshot, parkSize, (widthPx + step - 1) / step, (heightPx + step - 1) / step, DeviceTime.LocalDateTime);
         var sprites = new Dictionary<string, SKBitmap?>(StringComparer.Ordinal);
         try
         {
@@ -709,7 +709,7 @@ public static class HomeWidgets
         catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException) { daycare = new(false, []); }
         var facility = daycare.Facilities.FirstOrDefault(f => f.EggAvailable) ?? daycare.Facilities.FirstOrDefault(f => f.Slots.Any(s => s.Occupied));
         var parents = facility?.Slots.Where(s => s.Occupied).Select(s => s.Nickname.Length > 0 ? s.Nickname : s.SpeciesName).Take(2).ToArray() ?? [];
-        return new EggWidgetSnapshot(id, name, daycare.Supported && daycare.Facilities.Count > 0, facility?.EggAvailable == true, parents, [.. eggs], DateTimeOffset.Now);
+        return new EggWidgetSnapshot(id, name, daycare.Supported && daycare.Facilities.Count > 0, facility?.EggAvailable == true, parents, [.. eggs], DateTimeOffset.UtcNow);
     }
 
     /// <summary>Makes <paramref name="partner"/> the partner: its sprite is fetched now, while PKForge is open.</summary>
