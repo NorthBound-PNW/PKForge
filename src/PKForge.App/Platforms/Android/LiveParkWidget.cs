@@ -5,6 +5,7 @@ using Android.Graphics;
 using Android.Hardware.Display;
 using Android.OS;
 using Android.Widget;
+using PKForge.App.Services;
 using PKForge.Chrome;
 using PKForge.Domain;
 using SkiaSharp;
@@ -118,7 +119,7 @@ public static class LiveParkWidget
         // Hosts that photograph the widget (Cocoon) keep whatever it shows: one complete still picture
         // there, the film only on launchers known to play it.
         var still = !WidgetHost.Animates(context);
-        var picture = Render(context, size, widthPx, heightPx, budget, DateTime.Now, still, quick);
+        var picture = Render(context, size, widthPx, heightPx, budget, DeviceTime.LocalDateTime, still, quick);
         if (!fit.Fills) picture = HomeWidgets.InTile(picture, tileW, tileH);
         using var _ = picture;
 
@@ -196,7 +197,7 @@ public sealed class LiveParkWidgetProvider : AppWidgetProvider
             {
                 Update(context, appWidgetManager, appWidgetIds, quick: true);
                 var snapshot = PokeparkWidgetPublisher.Read(context);
-                if (snapshot is null || DateTimeOffset.Now - snapshot.WrittenAt > Stale)
+                if (snapshot is null || DateTimeOffset.UtcNow - snapshot.WrittenAt > Stale)
                     await PokeparkWidgetPublisher.RefreshAsync(TimeSpan.FromSeconds(6)).ConfigureAwait(false);
                 else
                     await Task.Delay(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
