@@ -178,3 +178,9 @@ Run [53133057798](https://github.com/NorthBound-PNW/PKForge/actions/runs/5313305
 The latest physical startup trace reaches the successful open of `ui/design/key_minus.png`, then stops before the completion marker surrounding `SKBitmap.Decode(Stream)`. The process remains alive; the supplied memory report showed approximately 66 MB PSS and no swap use. Both 60×60 RGBA key PNGs pass PNG chunk CRC checks and load with an independent host decoder. The evidence therefore points to the Skia managed-stream/native-decoder path on this Android asset stream, not a missing/corrupt file or an out-of-memory condition.
 
 The code now copies the small packaged stream into a managed byte array and calls `SKBitmap.Decode(byte[])`. Diagnostics distinguish managed stream-copy completion from decoder completion. This is a targeted compatibility mitigation, not yet a confirmed device fix; Fire OS 5/API 22 must pass the next physical launch before acceptance. If the byte-array decode also stalls, retain the trace and investigate the SkiaSharp native decoder/API 22 combination separately.
+
+## Buffered key-art decode revision passed CI — 2027-01-01
+
+Revision `2340ee2b2e7e0a9a9cec59433b441cdcfb2a1ead`, Actions run [53141966072](https://github.com/NorthBound-PNW/PKForge/actions/runs/53141966072), passed **2,688 Domain tests and 3,112 Engine tests**, with no failures or skips. The Android Debug build succeeded with zero warnings/errors, and the APK compatibility verifier passed (minSdk 21; targetSdk 36; per-ABI managed assembly stores; required ARM native payload verified).
+
+The diagnostic APK package is `org.pkforge.app.diag53141966072a1`. It uses a managed byte-array handoff between MAUI's Android packaged-asset stream and Skia's PNG decoder. The APK has **not yet been physically retested** on KFSUWI/API 22; startup success and all remaining device acceptance checks are still pending.

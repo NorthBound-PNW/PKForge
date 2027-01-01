@@ -341,3 +341,12 @@ For each work session append/update:
 - Independently checked both `key_minus.png` and `key_r.png`: valid 60×60 RGBA PNGs, valid PNG chunk CRCs, and both decode successfully with an independent host decoder. A malformed/missing asset is therefore unlikely.
 - Changed `Kit.KeyImage` to copy the tiny Android packaged-asset stream into a managed `MemoryStream`/byte array before calling `SKBitmap.Decode(byte[])`. This avoids passing MAUI's Android asset stream through Skia's native stream adapter, while preserving the existing pixel-key artwork. Added separate log markers for managed stream copy and byte-array decode. Null decodes and I/O failures use the existing text-glyph fallback rather than inserting null into the image cache.
 - Validation status: **pending** on the exact new commit. The next physical trace must show `package buffer done`, `bitmap decode done`, `SKImage creation done`, and later HomePage milestones before the startup issue can be considered resolved. Do not claim a fix until the Fire HD 10 confirms it.
+
+## 2027-01-01 buffered key-art decode — automated validation
+
+- Validated code revision: `2340ee2b2e7e0a9a9cec59433b441cdcfb2a1ead`.
+- GitHub Actions run [53141966072](https://github.com/NorthBound-PNW/PKForge/actions/runs/53141966072) completed successfully: **2,688 Domain tests passed; 3,112 Engine tests passed; 0 failures; 0 skipped**.
+- Android Debug APK build succeeded with **0 warnings and 0 errors**. The Fire HD 10 APK verifier passed: `minSdk=21`, `targetSdk=36`, per-ABI managed assembly-store DSOs, 13 non-assembly native libraries per ABI, and uncompressed ABI library entries.
+- Diagnostic package: `org.pkforge.app.diag53141966072a1`; launcher label: `PKForge Diagnostics 53141966072`.
+- Artifact `pkforge-apk`: ID **18402656994**, ZIP size **168,239,581 bytes**, ZIP SHA-256 `e9f15de2e162facabdd48c665a3cf8995dd474c6ccd390c9a527e10e4b084aa7`; expires 2027-01-04 13:06:07 UTC.
+- This build changes the key-art load path from `SKBitmap.Decode(Stream)` to a managed stream copy followed by `SKBitmap.Decode(byte[])`. **Physical validation remains pending**: the new trace must show package-buffer completion, bitmap decode completion, and subsequent HomePage startup milestones. Do not merge/release or call the Fire HD 10 fix complete until the device confirms startup and the remaining SAF/offline/backup/save-round-trip tests pass.
