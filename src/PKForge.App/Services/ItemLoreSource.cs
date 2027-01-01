@@ -99,4 +99,5 @@ public static class ItemLoreSource
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
         return false;
-    }}
+    }
+}
