@@ -171,3 +171,10 @@ Run [53133057798](https://github.com/NorthBound-PNW/PKForge/actions/runs/5313305
 - The diagnostic-only build disables .NET 10 marshal methods (`AndroidEnableMarshalMethods=false`) while production settings remain unchanged. This tests the documented startup-hang hypothesis; it is not yet a proven root cause or permanent fix.
 
 **Physical validation remains pending:** the new APK has not been launched on the tablet. On-device startup, API 22 runtime behavior, memory, offline use, SAF and disposable save round-trips remain required before this PR can be merged or released.
+
+
+## Fire HD 10 API 22 key-art decode investigation — 2027-01-01
+
+The latest physical startup trace reaches the successful open of `ui/design/key_minus.png`, then stops before the completion marker surrounding `SKBitmap.Decode(Stream)`. The process remains alive; the supplied memory report showed approximately 66 MB PSS and no swap use. Both 60×60 RGBA key PNGs pass PNG chunk CRC checks and load with an independent host decoder. The evidence therefore points to the Skia managed-stream/native-decoder path on this Android asset stream, not a missing/corrupt file or an out-of-memory condition.
+
+The code now copies the small packaged stream into a managed byte array and calls `SKBitmap.Decode(byte[])`. Diagnostics distinguish managed stream-copy completion from decoder completion. This is a targeted compatibility mitigation, not yet a confirmed device fix; Fire OS 5/API 22 must pass the next physical launch before acceptance. If the byte-array decode also stalls, retain the trace and investigate the SkiaSharp native decoder/API 22 combination separately.

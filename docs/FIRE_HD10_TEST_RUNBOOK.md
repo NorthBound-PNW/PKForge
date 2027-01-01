@@ -209,3 +209,30 @@ Official ARMv7 Android core downloads:
 Manual core-install instructions: https://docs.libretro.com/guides/download-cores/. The newer melonDS DS core lists Android arm64 only, so it is not a match for this tablet's 32-bit app ABI: https://github.com/EmulationOnline/libnds#compatibility.
 
 For the intended games, keep the existing gpSP first for FireRed/Emerald; mGBA is an alternative 32-bit GBA core if desired. For HeartGold, Platinum, Black and Black 2, start with DeSmuME 2015 and test the physical device before committing the playthrough to it. DeSmuME can also be tried if performance or compatibility requires it. These are compatible ABI candidates, not performance-verified on the Fire tablet.
+
+
+## 12. Fire HD 10 HomePage key-art startup trace
+
+The Home page uses small pixel key images for the filter and restore controls. On the KFSUWI/API 22 device, the package asset open completed but the original `SKBitmap.Decode(Stream)` call did not return. The current diagnostic branch copies the asset into a managed byte array before decoding.
+
+After installing the newest diagnostic APK, capture only the startup markers:
+
+```bat
+adb logcat -c
+adb shell am force-stop <package-id>
+adb shell monkey -p <package-id> 1
+timeout /t 20
+adb logcat -d -v time | findstr /i "PKForgeBoot Kit.KeyImage Kit.GlyphKey"
+```
+
+For the key image, expected progression is:
+
+1. `package open done`
+2. `package buffer enter`
+3. `package buffer done (… bytes)`
+4. `bitmap decode enter`
+5. `bitmap decode done (60x60)`
+6. `SKImage creation done`
+7. `Kit.GlyphKey … KeysOf done`
+
+Interpret only the last observed marker. A stop at `package buffer enter` means the managed read did not complete; a stop at `bitmap decode enter` means byte-array decoding did not return; later markers move the investigation to the next UI construction step. The trace is not proof of full device compatibility: subsequent HomePage construction, offline behavior, SAF access, backup/restore and disposable save round-trips remain to be tested.

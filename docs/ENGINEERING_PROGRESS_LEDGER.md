@@ -332,3 +332,12 @@ For each work session append/update:
 - The diagnostic configuration sets `AndroidEnableMarshalMethods=false` only in `DiagnosticBuild`, to test the .NET 10 startup-hang report. Production/release build settings have not been changed by this diagnostic experiment.
 - **Physical-device acceptance remains outstanding.** This APK has not yet been launched on KFSUWI. The original `org.pkforge.app`, prior `org.pkforge.app.debug` diagnostic install, RetroArch, and all saves must remain installed/untouched. Install this new run-specific package alongside them; use the ordered startup trace to identify the next failure stage.
 - Still unverified on the tablet: startup, memory use, offline operation, SAF folder/save access, backup/restore, and disposable GBA/DS RetroArch save round-trips. Keep PR #1 draft and do not merge/release until those physical gates pass.
+
+
+## 2027-01-01 Fire HD 10 key-art decoder stall — targeted mitigation
+
+- New physical trace from package `org.pkforge.app.diag53139336763a2` reaches `Kit.KeyImage key_minus: package open done` and then stops. It never reports `bitmap decode done`. This narrows the blocking call to `SKBitmap.Decode(Stream)`; the packaged asset open itself completes.
+- The accompanying memory report showed about **66 MB total PSS**, no swap use, and no evidence of memory exhaustion. The process remained alive and emitted GC activity rather than a fatal exception.
+- Independently checked both `key_minus.png` and `key_r.png`: valid 60×60 RGBA PNGs, valid PNG chunk CRCs, and both decode successfully with an independent host decoder. A malformed/missing asset is therefore unlikely.
+- Changed `Kit.KeyImage` to copy the tiny Android packaged-asset stream into a managed `MemoryStream`/byte array before calling `SKBitmap.Decode(byte[])`. This avoids passing MAUI's Android asset stream through Skia's native stream adapter, while preserving the existing pixel-key artwork. Added separate log markers for managed stream copy and byte-array decode. Null decodes and I/O failures use the existing text-glyph fallback rather than inserting null into the image cache.
+- Validation status: **pending** on the exact new commit. The next physical trace must show `package buffer done`, `bitmap decode done`, `SKImage creation done`, and later HomePage milestones before the startup issue can be considered resolved. Do not claim a fix until the Fire HD 10 confirms it.

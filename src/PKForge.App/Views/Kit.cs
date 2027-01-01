@@ -209,7 +209,7 @@ public static class Kit
         return keys.Any(k => k is null) ? [] : [.. keys.OfType<SKImage>()];
     }
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SKImage?> KeyImages = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SKImage> KeyImages = new(StringComparer.Ordinal);
 
     /// <summary>A pad key's art in a canvas, tinted like the footer keys, for keys shown in a painted panel.</summary>
     internal static void PaintKey(SKCanvas c, string glyph, SKRect dest, SKColor? color = null)
@@ -229,26 +229,47 @@ public static class Kit
     private static SKImage? KeyImage(string name)
     {
         App.Trace($"Kit.KeyImage {name}: cache lookup enter");
-        if (KeyImages.TryGetValue(name, out var image))
+        if (KeyImages.TryGetValue(name, out var cached))
         {
             App.Trace($"Kit.KeyImage {name}: cache hit");
-            return image;
+            return cached;
         }
+
+        SKImage image;
         App.Trace($"Kit.KeyImage {name}: package open enter");
         try
         {
             using var stream = FileSystem.OpenAppPackageFileAsync($"ui/design/{name}.png").GetAwaiter().GetResult();
             App.Trace($"Kit.KeyImage {name}: package open done");
-            using var bitmap = SKBitmap.Decode(stream);
+
+            // Do not hand MAUI\u2019s Android AssetInputStream to Skia\u2019s native stream adapter.
+            // On the Fire HD 10 (Android API 22), SKBitmap.Decode(Stream) stalled inside
+            // the decoder even for these tiny, valid 60x60 PNGs. Copy the asset through the
+            // managed Stream API first, then decode from stable in-memory bytes.
+            App.Trace($"Kit.KeyImage {name}: package buffer enter");
+            using var buffer = new MemoryStream();
+            stream.CopyTo(buffer);
+            var encoded = buffer.ToArray();
+            App.Trace($"Kit.KeyImage {name}: package buffer done ({encoded.Length} bytes)");
+
+            App.Trace($"Kit.KeyImage {name}: bitmap decode enter");
+            using var bitmap = SKBitmap.Decode(encoded);
             App.Trace($"Kit.KeyImage {name}: bitmap decode done ({bitmap?.Width ?? 0}x{bitmap?.Height ?? 0})");
-            image = bitmap is null ? null : SKImage.FromBitmap(bitmap);
+            if (bitmap is null)
+            {
+                App.Trace($"Kit.KeyImage {name}: decoder returned no bitmap; using text fallback");
+                return null;
+            }
+
+            image = SKImage.FromBitmap(bitmap);
             App.Trace($"Kit.KeyImage {name}: SKImage creation done");
         }
-        catch (Exception error) when (error is IOException or FileNotFoundException)
+        catch (IOException error)
         {
             App.Trace($"Kit.KeyImage {name}: optional image read failed: {error}");
-            image = null;
+            return null;
         }
+
         App.Trace($"Kit.KeyImage {name}: cache insert enter");
         var result = KeyImages.GetOrAdd(name, image);
         App.Trace($"Kit.KeyImage {name}: complete");
