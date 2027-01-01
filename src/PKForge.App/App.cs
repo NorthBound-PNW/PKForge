@@ -80,12 +80,43 @@ public sealed class App : Application
     /// <summary>The Home in use: the next one takes its place.</summary>
     private static WeakReference<Views.HomePage>? _home;
 
+    private static T ResolveStartupService<T>(IServiceProvider services)
+    {
+        Trace($"startup resolve {typeof(T).Name} enter");
+        var instance = services.GetRequiredService<T>();
+        Trace($"startup resolve {typeof(T).Name} done");
+        return instance;
+    }
+
     private static NavigationPage CreateRoot(IServiceProvider services)
     {
         Trace("resolving HomePage");
         var homeWatch = System.Diagnostics.Stopwatch.StartNew();
         if (_home?.TryGetTarget(out var closed) == true) closed.Retire();
-        var page = services.GetRequiredService<Views.HomePage>();
+        // Resolve Home's dependency graph one service at a time. A startup freeze on older
+        // Android builds otherwise leaves only "resolving HomePage", with no clue which factory
+        // or constructor failed to return.
+#if ANDROID
+        _ = ResolveStartupService<PKForge.Domain.IFolderPicker>(services);
+        _ = ResolveStartupService<PKForge.Domain.IDocumentPicker>(services);
+        _ = ResolveStartupService<PKForge.Domain.IEmulatorDetectionService>(services);
+        _ = ResolveStartupService<PKForge.Domain.ISaveFileAccess>(services);
+#endif
+        _ = ResolveStartupService<PKForge.Domain.IWatchedRootStore>(services);
+        _ = ResolveStartupService<PKForge.Domain.ISaveEngine>(services);
+        _ = ResolveStartupService<PKForge.Domain.ISaveIdentityStore>(services);
+        _ = ResolveStartupService<PKForge.Domain.IBackupService>(services);
+        _ = ResolveStartupService<PKForge.Infrastructure.SaveWriteLog>(services);
+        _ = ResolveStartupService<PKForge.Domain.ISaveSessionService>(services);
+        _ = ResolveStartupService<PKForge.Domain.ISafeSaveWriter>(services);
+        _ = ResolveStartupService<PKForge.Domain.ILegalityService>(services);
+        _ = ResolveStartupService<PKForge.Domain.ILegalizerService>(services);
+        _ = ResolveStartupService<Theme.ThemeService>(services);
+        _ = ResolveStartupService<ViewModels.BoxBrowserViewModel>(services);
+        var viewModel = ResolveStartupService<ViewModels.SavePickerViewModel>(services);
+        Trace("constructing HomePage");
+        var page = new Views.HomePage(viewModel);
+        Trace("HomePage constructor returned");
         _home = new(page);
         Services.PerfTrace.Log("start.home-resolve", homeWatch);
         Trace("HomePage resolved");
