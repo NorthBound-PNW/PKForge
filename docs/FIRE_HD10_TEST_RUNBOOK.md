@@ -23,7 +23,7 @@ Expected model is KFSUWI (or the Fire HD 10 2017 model string), API level 22, wi
 
 ## 2. Inspect the APK before installing
 
-After a successful GitHub Actions build, download the self-contained Diagnostic Debug APK artifact from the PR run. It uses package `org.pkforge.app.debug` so it can be installed beside the original `org.pkforge.app.debug` package without uninstalling it. Inspect it with Android SDK Build Tools:
+After a successful GitHub Actions build, download the self-contained Diagnostic Debug APK artifact from the PR run. It uses package `org.pkforge.app.debug` so it can be installed beside the original `org.pkforge.app` package without uninstalling it. Inspect it with Android SDK Build Tools:
 
 ```powershell
 aapt dump badging .\PKForge.apk | Select-String "sdkVersion|targetSdkVersion|native-code|package"
