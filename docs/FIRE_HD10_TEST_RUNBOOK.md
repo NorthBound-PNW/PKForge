@@ -107,3 +107,24 @@ Use a copy of a real save, never the only original.
 - Save-copy hashes before/after, plus confirmation that the original backup remains recoverable.
 
 A successful build is not proof of API22 compatibility. The release gate is a successful install, launch, offline workflow, SAF save round-trip, and no data-loss behavior on this physical tablet.
+
+
+## 7. RetroArch battery-save acceptance (the six-game playthrough)
+
+The project has a dedicated RetroArch folder scanner and a RetroArch rzip battery-save container reader/writer. Validate with disposable copies of the actual saves from the cores the player uses; a passing synthetic test is not a substitute for this.
+
+Planned games and systems:
+- FireRed and Emerald: Game Boy Advance (mGBA or gpSP core).
+- HeartGold, Platinum, Black, and Black 2: Nintendo DS (choose and record the RetroArch DS core, such as melonDS or DeSmuME where available on the device).
+
+Procedure:
+1. In RetroArch, make an ordinary in-game save (not a save state), then close the content/core cleanly.
+2. Find the RetroArch Save Files directory in Settings → Directory. Record the exact path and core-specific subfolder. Do not assume every core uses the same extension or folder.
+3. Copy one battery save to a separate test folder. Record its file name, extension, byte size, and SHA-256 on the PC if available.
+4. In PKForge, link the RetroArch save folder (or the relevant per-core folder) through Games and folders and scan it. Confirm the intended game is identified from the save bytes / ROM-name hint, not just the extension.
+5. Open the disposable copy, make one harmless edit, save, close PKForge, and reopen the save in PKForge. Confirm the edit remains.
+6. Open that edited copy in the same RetroArch core and confirm the game loads and reflects the edit. Do not test first on the only working save.
+7. Repeat once for each GBA and DS core actually used. Include at least one case where the save is stored as RetroArch rzip if that option is enabled; otherwise test the ordinary raw battery save.
+8. Repeat with Wi-Fi disabled. Scanning and editing existing local saves must not require a network connection.
+
+Never select RetroArch state files (.state, .state1, .state.auto, etc.) as a PKForge save. They are snapshots of emulator execution, not cartridge battery saves. Always close the core before PKForge edits; otherwise the still-running emulator may later overwrite PKForge's changes.
