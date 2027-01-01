@@ -163,7 +163,7 @@ public sealed class StatusClock : Label
     public StatusClock()
     {
         App.Trace("StatusClock ctor enter");
-        FontFamily = DsChrome.PixelFont);
+        FontFamily = DsChrome.PixelFont;
         FontSize = UiTokens.TextBody;
         TextColor = UiTokens.Ink0;
         VerticalTextAlignment = TextAlignment.Center;
