@@ -1238,9 +1238,26 @@ internal static class ChipItems
     private static readonly Dictionary<string, (SKImage Image, SKRectI Drawn)?> Made = new(StringComparer.OrdinalIgnoreCase);
     // A page and a window over it may wait for the same item: each is told.
     private static readonly Dictionary<string, List<Action>> Loading = new(StringComparer.OrdinalIgnoreCase);
+    private static int _generation;
+
+    static ChipItems() => ArtMemory.OnTrim(Made, TrimMemory);
+
+    private static void TrimMemory()
+    {
+        Action[] waiters;
+        lock (Loading)
+        {
+            _generation++;
+            Made.Clear();
+            waiters = [.. Loading.Values.SelectMany(values => values).Distinct()];
+            Loading.Clear();
+        }
+        foreach (var waiter in waiters) MainThread.BeginInvokeOnMainThread(waiter);
+    }
 
     public static (SKImage Image, SKRectI Drawn)? Of(string item, Action ready, bool placeholder = false)
     {
+        int generation;
         lock (Loading)
         {
             if (Made.TryGetValue(item, out var known)) return known;
@@ -1250,22 +1267,53 @@ internal static class ChipItems
                 return null;
             }
             Loading[item] = [ready];
+            generation = _generation;
         }
         _ = Task.Run(async () =>
         {
             (SKImage, SKRectI)? made = null;
             try
             {
-                if ((await ItemArt.GetAsync(item).ConfigureAwait(false) ?? (placeholder ? ItemArt.PlaceholderPath() : null)) is { } path && AppBitmapDecoder.Decode(path) is { } read)
+                if ((await ItemArt.GetAsync(item).ConfigureAwait(false) ?? (placeholder ? ItemArt.PlaceholderPath() : null)) is { } path)
                 {
-                    var bitmap = GiftArt.Small(read);
-                    made = (SKImage.FromBitmap(bitmap), ChipArt.Bounds(bitmap));
+                    SKBitmap? decoded = AppBitmapDecoder.Decode(path);
+                    SKBitmap? bitmap = null;
+                    try
+                    {
+                        if (decoded is not null)
+                        {
+                            bitmap = GiftArt.Small(decoded);
+                            // GiftArt.Small takes ownership of the source, whether it returns it
+                            // unchanged or returns a smaller copy after disposing the source.
+                            decoded = null;
+                            made = (SKImage.FromBitmap(bitmap), ChipArt.Bounds(bitmap));
+                        }
+                    }
+                    finally
+                    {
+                        decoded?.Dispose();
+                        bitmap?.Dispose();
+                    }
                 }
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or HttpRequestException) { }
-            List<Action>? told;
-            lock (Loading) { Made[item] = made; Loading.Remove(item, out told); }
-            if (made is not null && told is not null) MainThread.BeginInvokeOnMainThread(() => { foreach (var each in told) each(); });
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                AppLog.Warn("bank-chip-art", $"Could not load item art {item}: {error.Message}");
+            }
+            List<Action>? told = null;
+            var accepted = false;
+            lock (Loading)
+            {
+                if (generation == _generation)
+                {
+                    Made[item] = made;
+                    Loading.Remove(item, out told);
+                    accepted = true;
+                }
+            }
+            if (!accepted) made?.Image.Dispose();
+            else if (made is not null && told is { Count: > 0 })
+                MainThread.BeginInvokeOnMainThread(() => { foreach (var each in told) each(); });
         });
         return null;
     }

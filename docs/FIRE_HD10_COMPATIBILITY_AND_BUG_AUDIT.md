@@ -13,3 +13,10 @@ undefined
 ### Pokepark stale-load native memory release
 
 - Generation-fenced Pokepark portrait/sheet loads previously prevented stale results from entering the cache but left rejected native bitmaps for finalization. The loaders now dispose only results that were never published to the cache, while continuing to drop cached references without disposing frames a painter may still hold.
+
+
+### Additional Bank art cache ownership
+
+- Bank wallpaper images and ChipItems item images were retained in static dictionaries without joining the global low-memory trim path. Both caches are now generation-fenced: trim clears cached references and wakes pending views; results from pre-trim workers are rejected and disposed rather than repopulating the caches.
+- ChipItems also now disposes its temporary decoded/reduced SKBitmap immediately after creating the cached SKImage. Results rejected because of trim dispose the never-published SKImage.
+- BoxOverview's per-cell Showdown icon subsets are keyed by the backing sheet SKBitmap, keeping the entire sheet reachable even after SpriteService clears its own reference. The subset map now clears on memory trim, releasing those sheet references.

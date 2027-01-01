@@ -15,3 +15,10 @@ undefined
 
 - Corrected a native-memory lifetime gap: Pokepark's generation check rejected pre-trim sheet and portrait results but did not explicitly dispose their never-published bitmaps. Those rejected results are now disposed immediately. Published cache entries are still only dereferenced on trim/eviction so active painters remain safe.
 - Corrected a stale LegalizerService comment: the source-built AutoMod configuration keeps its normal pinned-project version check and does not enable AutoMod development mode.
+
+
+## 2027-01-01 follow-up: Bank UI image lifetime
+
+- Added low-memory trimming and generation fencing to BankBoxArt wallpapers and the ChipItems item-art cache. Old workers cannot repopulate a cache after trim; never-published bitmap/image results are explicitly disposed and pending views are notified.
+- Corrected ChipItems bitmap ownership: the source is transferred to GiftArt.Small (which may return it or replace it); the resulting SKImage is created and the final SKBitmap disposed immediately.
+- Added BoxOverview subset-cache clearing because its static dictionary keys included the source SKBitmap, keeping the large Showdown icon sheet alive after SpriteService had dropped it.

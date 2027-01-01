@@ -237,10 +237,6 @@ for method_start, expected in (
 if "_iconSheetLoading = false;" not in sprite_service or "waiting = [.. _iconSheetWaiters.Distinct()]" not in sprite_service:
     problems.append("SpriteService.cs: Showdown icon-sheet completion does not release its waiters")
 
-if problems:
-    print("\n".join(problems))
-    sys.exit(1)
-print("Fire HD 10 source guard passed: image decoding, startup lifecycle, picker ownership, async art, generation-fenced caches, ARMv7 and API 22.")
 
 
 # Pokepark memory-trim generation fences must release un-published native images immediately.
@@ -249,3 +245,22 @@ if "if (!accepted) portrait?.Dispose();" not in pokepark:
     problems.append("PokeparkSpriteService.cs: stale portrait result is not disposed after trim")
 if "if (!accepted && sheet is not null)" not in pokepark or "animation?.Bitmap.Dispose();" not in pokepark:
     problems.append("PokeparkSpriteService.cs: stale, unpublished animation sheet frames are not disposed after trim")
+
+# Large Bank wallpapers and item images must release native allocations on trim.
+bank_box_art = (ROOT / "src" / "PKForge.App" / "Views" / "BankBoxArt.cs").read_text(encoding="utf-8")
+chip_items = (ROOT / "src" / "PKForge.App" / "Views" / "BankChip.cs").read_text(encoding="utf-8")
+box_overview = (ROOT / "src" / "PKForge.App" / "Views" / "BoxOverview.cs").read_text(encoding="utf-8")
+for marker in ("ArtMemory.OnTrim(Pictures, TrimMemory)", "generation == _generation", "if (!accepted) bitmap?.Dispose();"):
+    if marker not in bank_box_art:
+        problems.append(f"BankBoxArt.cs: missing trim-generation safeguard: {marker}")
+for marker in ("ArtMemory.OnTrim(Made, TrimMemory)", "generation == _generation", "if (!accepted) made?.Image.Dispose();",
+               "bitmap?.Dispose();"):
+    if marker not in chip_items:
+        problems.append(f"BankChip.ChipItems: missing trim/ownership safeguard: {marker}")
+if "ArtMemory.OnTrim(Icons" not in box_overview or "lock (Icons) Icons.Clear();" not in box_overview:
+    problems.append("BoxOverview.cs: per-cell icon subsets retain the Showdown sheet across memory trim")
+
+if problems:
+    print("\n".join(problems))
+    sys.exit(1)
+print("Fire HD 10 source guard passed: image decoding, startup lifecycle, picker ownership, async art, generation-fenced caches, ARMv7 and API 22.")

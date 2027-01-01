@@ -242,6 +242,11 @@ public abstract class BoxOverview : IPadPagingHandler
     // One image per icon cell of the sheet, cut once for the app's lifetime (a few hundred at most).
     private static readonly Dictionary<(SKBitmap, SKRectI), SKImage> Icons = [];
 
+    static BoxOverview() => ArtMemory.OnTrim(Icons, static () =>
+    {
+        lock (Icons) Icons.Clear();
+    });
+
     private static SKImage? CutIcon(SKBitmap sheet, SKRectI cell)
     {
         lock (Icons)

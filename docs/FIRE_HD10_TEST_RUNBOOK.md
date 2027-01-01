@@ -7,3 +7,7 @@ undefined
 
 
 - Trigger Android memory trim during an in-flight Pokepark sheet and portrait load. Confirm the stale result is rejected and immediately disposed, then that its completion redraws the visible page so the current cache generation can reload.
+
+
+- Trigger Android memory trim while loading a wallpaper and a ChipItems picture. Confirm stale completions are discarded, pending views re-request the assets, and temporary decoded bitmaps do not accumulate.
+- Trigger memory trim after Showdown icon cells have been cut by BoxOverview. Confirm the subset map is cleared so the icon sheet can be released and reloaded on demand.
