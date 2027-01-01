@@ -177,3 +177,19 @@ if "catch (Exception error) when (error is not OutOfMemoryException)" not in edi
     problems.append("EditorLab.cs: ribbon art loader must not suppress out-of-memory failures")
 if "private static SKBitmap? Art(string? path)" in editor_lab:
     problems.append("EditorLab.cs: synchronous ribbon-art paint loader remains")
+
+# Common first-use painting assets must never block on OpenAppPackageFileAsync/GetResult.
+for relative in (
+    "Views/HomeTitleView.cs", "Views/HowToGetPaint.cs", "Views/LowerMonView.cs",
+    "Views/MonSummaryView.cs", "Views/PlayStylePage.cs", "Views/GiftCloth.cs",
+    "Views/AchievementsScreen.cs",
+):
+    source = (APP / relative).read_text(encoding="utf-8")
+    if "OpenAppPackageFileAsync" in source and ".GetAwaiter().GetResult()" in source:
+        problems.append(f"{APP / relative}: synchronous packaged-asset wait remains in UI code")
+for marker in ("ArtMemory.OnTrim(Images, Trim)", "private const int Capacity = 128",
+               "FileSystem.OpenAppPackageFileAsync(assetPath)", "ArtInvalidator.InvalidateAll()"):
+    if marker not in (APP / "Services" / "AppAssetImageCache.cs").read_text(encoding="utf-8"):
+        problems.append(f"AppAssetImageCache.cs: missing safeguard: {marker}")
+if "PictureGate" not in (APP / "Views" / "HomeTitleView.cs").read_text(encoding="utf-8"):
+    problems.append("HomeTitleView.cs: title image must be asynchronously loaded off the paint thread")

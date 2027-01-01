@@ -203,27 +203,18 @@ internal sealed partial class AchievementsScreen : IPadHandler
     // ── Art ──
 
     /// <summary>An item sprite trimmed to its pixels; a missing one falls back to the Poké Ball.</summary>
-    internal static SKImage? Sprite(string name) =>
-        // The Pokédex's own sprite reads badly on a medal: the blue recorder stands for it.
-        Sprites.GetOrAdd(name == "pokedex" ? "vs-recorder" : name, n => Load(n) ?? (n == AchievementCatalog.FallbackIcon ? null : Sprite(AchievementCatalog.FallbackIcon)));
-
-    private static SKImage? Load(string name)
+    internal static SKImage? Sprite(string name)
     {
-        try
+        // The Pokédex's own sprite reads badly on a medal: the blue recorder stands for it.
+        var actual = name == "pokedex" ? "vs-recorder" : name;
+        return AppAssetImageCache.Get($"achievement-medal:{actual}", $"ui/items/{actual}.png", bitmap =>
         {
-            using var stream = FileSystem.OpenAppPackageFileAsync($"ui/items/{name}.png").GetAwaiter().GetResult();
-            using var bitmap = AppBitmapDecoder.Decode(stream);
-            if (bitmap is null) return null;
             var bounds = StoragePaint.OpaqueBounds(bitmap, new SKRectI(0, 0, bitmap.Width, bitmap.Height));
             using var whole = SKImage.FromBitmap(bitmap);
             return bounds.Width > 0 ? Kit.SubsetOf(whole, bounds) : SKImage.FromBitmap(bitmap);
-        }
-        catch (Exception error) when (error is IOException or FileNotFoundException)
-        {
-            AppLog.Warn("achievements", $"No medal sprite {name}: {error.Message}");
-            return null;
-        }
-    }
+        }) ?? (actual == AchievementCatalog.FallbackIcon
+            ? null
+            : AppAssetImageCache.Get($"achievement-medal:{AchievementCatalog.FallbackIcon}", $"ui/items/{AchievementCatalog.FallbackIcon}.png"));
 
     private static IReadOnlyList<SKImage?> TabIcons => [.. AchievementsPaint.Categories.Select(c => Sprite(AchievementsPaint.TabSprite(c)))];
 

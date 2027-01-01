@@ -784,7 +784,7 @@ internal static partial class EditorLab
             }
 
             if (!accepted) loaded?.Dispose();
-            else if (loaded is not null) MainThread.BeginInvokeOnMainThread(redraw);
+            if (!accepted || loaded is not null) MainThread.BeginInvokeOnMainThread(redraw);
         });
         return null;
     }
