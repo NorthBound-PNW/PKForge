@@ -308,6 +308,7 @@ For each work session append/update:
 - Removed avoidable PKHeX initialization from the startup path:
   - `LegalizerService` now loads English `GameStrings` only when a generation/legality action needs those names.
   - AutoMod global switches are initialized once, immediately before the first AutoMod generation call rather than when the legalizer service is constructed.
+  - A follow-up source audit caught an initialization-order edge case: `AtLevelAsked` temporarily sets `APILegality.ForceLevel100for50` before entering the central AutoMod call. Deferred defaults are now applied at the outer `GenerateLegal` wrapper first, preserving that per-request override. Added a regression test for a level-50 Zacian request producing the documented level-100 fallback.
   - `LegalityAssistService.Shared`, which is registered during MAUI startup, now defers its English `GameStrings` load until a legality-assist action is actually used.
   - `LegalityService` is only a lightweight adapter and was left unchanged.
 - Hardened optional network checks so a Connectivity-provider exception is treated as offline in version-sprite and Poképark-sprite paths. Item lore's negative-cache write now also tolerates an inaccessible cache directory.
