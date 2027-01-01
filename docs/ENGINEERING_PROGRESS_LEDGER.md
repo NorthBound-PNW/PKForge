@@ -373,3 +373,21 @@ The key PNGs are decorative, not required for editing or save integrity. The cur
 Code commit: `633404384b85b7fe87a5033f8db8076a8078fa8f`. The final code revision's CI run is queued as of this ledger update. Automated test/build validation and physical acceptance must be recorded separately. The next tablet build must prove that HomePage gets past key creation; a later stall must be diagnosed from its own last completed startup marker.
 
 **Still not accepted:** Fire OS 5 startup, offline workflows, SAF access, backup/restore, memory/performance, and disposable GBA/DS save round-trips. Keep the original PKForge app, RetroArch and all original saves untouched. PR #1 remains draft and unmerged.
+
+
+## Final key-art fallback revision passed CI — 2027-01-01
+
+The final branch head for this validation is `2f4c5450351b2a7c1051556fa51d971b71396dea`, which includes code commit `633404384b85b7fe87a5033f8db8076a8078fa8f` and the API 22 diagnostic/runbook findings.
+
+GitHub Actions run [53144049077](https://github.com/NorthBound-PNW/PKForge/actions/runs/53144049077) completed successfully:
+
+- Domain tests: **2,688 passed, 0 failed, 0 skipped**.
+- Engine tests: **3,112 passed, 0 failed, 0 skipped**.
+- Android Debug APK build: **succeeded, 0 warnings, 0 errors**.
+- Fire HD 10 APK verifier: **passed**, package `org.pkforge.app.diag53144049077a1`, minSdk 21, targetSdk 36; required ARM ABI/native payload and per-ABI embedded managed assembly-store checks passed.
+- Artifact `pkforge-apk`: ID **18402933919**, ZIP size **168,235,606 bytes**, SHA-256 `a1bcf3d4cc9a02f00f24083d1aead11c6f61bd39b2911c4375471cd66e1df2c3`; expires **2027-01-04 13:24:23 UTC**.
+- Launcher label: `PKForge Diagnostics 53144049077`.
+
+The runbook's API 22 trace instructions now reflect that the device intentionally skips key PNG open/buffer/decode and instead expects the one-time fallback marker and `KeysOf done (0 images)`.
+
+**Physical acceptance remains pending.** The new APK has not yet been confirmed to reach HomePage on KFSUWI. Offline workflows, SAF, backup/restore, memory/performance, and disposable GBA/DS save round-trips also remain outstanding. Keep PR #1 draft/unmerged. Never test destructive operations against the user's only save.

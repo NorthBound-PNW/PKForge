@@ -213,7 +213,9 @@ For the intended games, keep the existing gpSP first for FireRed/Emerald; mGBA i
 
 ## 12. Fire HD 10 HomePage key-art startup trace
 
-The Home page uses small pixel key images for the filter and restore controls. On the KFSUWI/API 22 device, the package asset open completed but the original `SKBitmap.Decode(Stream)` call did not return. The current diagnostic branch copies the asset into a managed byte array before decoding.
+The Home page's pixel-key artwork is decorative; it is not needed for save editing. On KFSUWI / Fire OS 5.7.1.0 / Android API 22, two decoder paths were physically observed to stall: first `SKBitmap.Decode(Stream)`, then `SKBitmap.Decode(byte[])`. The packaged asset opened and the managed buffer completed (237 bytes) before the second stall. Both source PNGs pass independent host-side PNG structure/CRC checks and decode outside the tablet.
+
+The working branch therefore **does not call Skia's PNG decoder at all on Android API 21–22**. Footer keys use the existing MAUI text-label fallback; canvas-painted prompts draw a vector key plate and the actual glyph. Android API 23+ keeps the image-art path (with managed buffering before byte-array decode).
 
 After installing the newest diagnostic APK, capture only the startup markers:
 
@@ -225,14 +227,15 @@ timeout /t 20
 adb logcat -d -v time | findstr /i "PKForgeBoot Kit.KeyImage Kit.GlyphKey"
 ```
 
-For the key image, expected progression is:
+On API 21–22, the expected key-control progression is:
 
-1. `package open done`
-2. `package buffer enter`
-3. `package buffer done (… bytes)`
-4. `bitmap decode enter`
-5. `bitmap decode done (60x60)`
-6. `SKImage creation done`
-7. `Kit.GlyphKey … KeysOf done`
+1. One-time marker: `Kit.KeyImage: Skia PNG decoding disabled on Android API below 23; using glyph fallback`.
+2. `Kit.GlyphKey -: KeysOf done (0 images)`.
+3. `HomePage filter GlyphKey done`.
+4. Subsequent HomePage constructor/startup markers.
 
-Interpret only the last observed marker. A stop at `package buffer enter` means the managed read did not complete; a stop at `bitmap decode enter` means byte-array decoding did not return; later markers move the investigation to the next UI construction step. The trace is not proof of full device compatibility: subsequent HomePage construction, offline behavior, SAF access, backup/restore and disposable save round-trips remain to be tested.
+Do **not** expect `package open done`, `package buffer done`, or `bitmap decode done` on API 21–22: the compatibility guard intentionally skips all of those operations. The marker `KeysOf done (0 images)` is the expected text-fallback path, not a failure. Painted prompts use the vector key fallback when they render.
+
+Interpret the last marker observed. If startup still stops after the API 21–22 fallback marker, the PNG decoder is no longer the blocking operation; investigate the next operation indicated by the log. On API 23+, the package-open/buffer/decode markers remain relevant.
+
+The next physical launch must reach the usable Home page. This key-art fix alone does not certify API 22 runtime compatibility. Offline save editing, SAF access, backup/restore, memory/performance, and disposable GBA/DS save round-trips remain separate acceptance tests.

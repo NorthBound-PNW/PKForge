@@ -192,3 +192,18 @@ The new trace from `org.pkforge.app.diag53141966072a1` shows the packaged asset 
 The current branch disables optional key-art PNG decoding on Android API 21–22. The existing `GlyphKey` control falls back to text; the painted-canvas `PaintKey` path now draws a vector key with its glyph. Android API 23+ retains pixel art. The fallback mode is selected once per process and logs once, avoiding repeated decode attempts and log spam.
 
 Implementation commit: `633404384b85b7fe87a5033f8db8076a8078fa8f`. CI for the final code revision is queued. Do not treat this as a fix until the next APK physically launches beyond the previous `Kit.KeyImage` stage and HomePage initialization completes. The remaining Fire OS 5 offline, SAF, backup/restore, memory and disposable-save acceptance tests are still outstanding.
+
+
+## Final API 21–22 key-art fallback revision passed CI — 2027-01-01
+
+Run [53144049077](https://github.com/NorthBound-PNW/PKForge/actions/runs/53144049077), branch head `2f4c5450351b2a7c1051556fa51d971b71396dea`, completed successfully. The code change is `633404384b85b7fe87a5033f8db8076a8078fa8f`.
+
+- Domain: **2,688 passed; 0 failed; 0 skipped**.
+- Engine: **3,112 passed; 0 failed; 0 skipped**.
+- Android Debug APK: build success, **zero warnings/errors**.
+- Fire HD 10 APK verifier: passed for package `org.pkforge.app.diag53144049077a1`, minSdk 21 and targetSdk 36, with the required ABI/native payload and managed assembly-store validations.
+- Artifact ID **18402933919**, ZIP SHA-256 `a1bcf3d4cc9a02f00f24083d1aead11c6f61bd39b2911c4375471cd66e1df2c3`.
+
+The physical device's two distinct Skia decode stalls are addressed by bypassing decorative PNG decoding on API 21–22. The text and vector fallbacks are included in the APK, but **startup is not yet physically confirmed**. The next test should expect the one-time API 21–22 fallback marker, `Kit.GlyphKey -: KeysOf done (0 images)`, and then HomePage startup progress. The runbook was updated accordingly.
+
+No changes have been made to original app data, RetroArch, or saves. Offline operation, SAF, backup/restore, memory/performance, and disposable-save round-trips remain unverified.
