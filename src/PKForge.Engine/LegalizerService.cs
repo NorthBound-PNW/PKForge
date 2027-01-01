@@ -28,9 +28,11 @@ public sealed partial class LegalizerService : ILegalizerService
     // Keep the same process-wide settings, and apply them once immediately before the first AutoMod run.
     private static readonly Lazy<bool> AutoModConfiguration = new(() =>
     {
-        // Our AutoMod is source-built against the exact same Core revision, so the
-        // NuGet-version mismatch gate does not apply.
-        APILegality.EnableDevMode = true;
+        // Both assemblies are source-built from pinned submodules. Keep AutoMod's
+        // normal local Core-versus-plugin version check: development mode additionally
+        // compares this intentionally pinned Core against the latest upstream release,
+        // which would reject an otherwise compatible offline/source-built pair.
+        APILegality.EnableDevMode = false;
         // Auto-Legality reads "Level: 50" as a VGC export and makes the Pokémon level 100: here the
         // level asked (the wizard's, a random team's band, a pasted set's) is the level made.
         APILegality.ForceLevel100for50 = false;
