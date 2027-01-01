@@ -16,8 +16,8 @@ public sealed partial class LegalizerService : ILegalizerService
     private static readonly object TrainerGenerationLock = EncounterSearch.Gate;
     // Game strings are only needed by generation/legalization, not when the Home page creates its view models.
     // Defer this sizable PKHeX data load until the first actual legalizer operation.
-    private readonly Lazy<GameStrings> _strings = new(() => GameInfo.GetStrings("en"));
-    private GameStrings Strings => _strings.Value;
+    private static readonly Lazy<GameStrings> _strings = new(() => GameInfo.GetStrings("en"));
+    private static GameStrings Strings => _strings.Value;
     private readonly IGenerationOwnershipSettings? _ownershipSettings;
 
     public LegalizerService(IGenerationOwnershipSettings? ownershipSettings = null) =>
@@ -665,7 +665,7 @@ public sealed partial class LegalizerService : ILegalizerService
         made = request;
         refusal = "";
         var form = hack.PkhexForm(request.Species, request.Form);
-        var name = GameInfo.GetStrings("en").specieslist.ElementAtOrDefault(request.Species) ?? $"#{request.Species}";
+        var name = Strings.specieslist.ElementAtOrDefault(request.Species) ?? $"#{request.Species}";
         if (form < 0 || BoundlessBlack2.BoundlessBlack2EngineSession.MakingGameFor(request.Species, form) is not { } game)
         {
             refusal = form < 0 && request.Form != 0
@@ -1281,7 +1281,7 @@ public sealed partial class LegalizerService : ILegalizerService
     {
         if (version is GameVersion.GO) return "Pokémon GO";
         var index = (int)version;
-        var names = GameInfo.GetStrings("en").gamelist;
+        var names = Strings.gamelist;
         return index > 0 && index < names.Length && names[index].Length > 0 ? names[index] : version.ToString();
     }
 
