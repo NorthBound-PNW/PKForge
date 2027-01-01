@@ -512,3 +512,10 @@ On devices with `ActivityManager.LargeMemoryClass <= 256`, SpriteService now all
 
 - Converted Editor Lab ribbon art loading from synchronous file reads/decoding inside AwardsPage paint to worker loads with current-generation checks and UI-thread redraw.
 - Registered the static ribbon bitmap cache with ArtMemory so Android memory pressure releases its references; late pre-trim loads are discarded.
+
+
+## 2027-01-01 follow-up: Autopilot image loading and trim
+
+- Converted Autopilot PKSM icon loading from synchronous package-file open/bitmap decode in paint to deduplicated worker loading. Icon completion triggers the shared UI-thread surface invalidator.
+- Corrected the previous trim callback to release the PKSM icon dictionary as well as game and hero art dictionaries.
+- Added separate cache generations for theme-specific icons and overall art. Workers started before theme changes or Android memory trim cannot repopulate stale cache entries; stale game/hero bitmaps are disposed and waiting surfaces are notified.

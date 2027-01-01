@@ -330,3 +330,10 @@ The Fire HD 10's 256 MB large-heap class now uses a single SpriteService decode 
 ### Editor Lab ribbon-art loading
 
 - Editor Lab ribbon art is requested while painting its Awards page. The image cache previously read and decoded paths synchronously from the paint callback and did not participate in Android low-memory trimming. It now starts each unique load on a worker, returns immediately from paint, requests a UI-thread redraw when art arrives, and drops cached references on the memory-trim signal. In-flight pre-trim loads cannot repopulate the cleared cache.
+
+
+### Living Dex Autopilot icon cache
+
+- Autopilot PKSM icons were still opened and decoded synchronously from the draw path. Icon cache misses now return immediately, load on a worker, and invalidate active surfaces when ready. A generation check prevents a load started before theme changes or memory trim from repopulating a stale cache.
+- The previous low-memory callback cleared game and hero bitmaps but omitted the separately retained PKSM icon dictionary. Memory trimming now clears all three caches and advances both generations.
+- Game and hero art loads also carry a memory-cache generation so late completions are discarded after a trim instead of restoring released native bitmaps.

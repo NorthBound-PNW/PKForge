@@ -193,3 +193,18 @@ if problems:
     print("\n".join(problems))
     sys.exit(1)
 print("Fire HD 10 source guard passed: image decoder, first draw, lifecycle, async paint assets, low-memory caches, ARMv7 and API 22.")
+
+
+# Autopilot's bitmap caches are painted by the UI and must not synchronously open package assets.
+autopilot_art = (ROOT / "src" / "PKForge.App" / "Views" / "AutopilotArt.cs").read_text(encoding="utf-8")
+icon_start = autopilot_art.find("public static SKBitmap? Icon(")
+icon_end = autopilot_art.find("public static void DrawIcon", icon_start)
+icon_block = autopilot_art[icon_start:icon_end]
+if "OpenAppPackageFileAsync" in icon_block and ".GetAwaiter().GetResult()" in icon_block:
+    problems.append("AutopilotArt.Icon: synchronous package-file wait remains in paint path")
+for marker in ("LoadingIcons", "generation == _iconGeneration", "ArtInvalidator.InvalidateAll()",
+               "Icons.Clear();", "_iconGeneration++"):
+    if marker not in autopilot_art:
+        problems.append(f"AutopilotArt.cs: missing async/cache lifecycle safeguard: {marker}")
+if "Icons.Clear(); } });" in autopilot_art:
+    problems.append("AutopilotArt.cs: low-memory trim does not release the icon cache")

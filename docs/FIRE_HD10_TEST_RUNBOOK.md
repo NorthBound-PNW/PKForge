@@ -381,3 +381,6 @@ On the Fire HD 10, opening a large box or dex grid may populate art more gradual
 
 - Open the Editor Lab Awards page with an uncached ribbon image. Confirm the first paint returns immediately and the ribbon appears when the background load completes.
 - Trigger the Android memory-trim test path while the Editor Lab has ribbon images cached, then revisit Awards and verify images reload.
+
+
+- Open the Living Dex Autopilot list with unseen PKSM icon types and confirm the row paint is immediate; icons should appear after background load. Change theme during loading and trigger memory trim with icons cached; confirm stale workers do not repopulate old theme/cache entries and the rows repaint.
