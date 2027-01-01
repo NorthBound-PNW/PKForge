@@ -23,7 +23,7 @@ Expected model is KFSUWI (or the Fire HD 10 2017 model string), API level 22, wi
 
 ## 2. Inspect the APK before installing
 
-After a successful GitHub Actions build, download the self-contained Diagnostic Debug APK artifact from the PR run. GitHub downloads Actions artifacts as a ZIP: **extract that ZIP first**, then point the commands below at the extracted `.apk` file. It uses package `org.pkforge.app.debug` so it can be installed beside the original `org.pkforge.app` package without uninstalling it. Inspect it with Android SDK Build Tools:
+After a successful GitHub Actions build, download the self-contained Diagnostic Debug APK artifact from the PR run. GitHub downloads Actions artifacts as a ZIP: **extract that ZIP first**, then point the commands below at the extracted `.apk` file. CI assigns a unique package ID to each diagnostic run (for example, `org.pkforge.app.diag53129128514a1`) because GitHub's hosted runners use different debug-signing certificates. Each build therefore installs beside the original `org.pkforge.app` and earlier diagnostic builds, without uninstalling anything or touching app data. Inspect it with Android SDK Build Tools:
 
 For this API 22 tablet, the Android project explicitly pins D8 and Java desugaring. .NET 10 still supports API 21, but its current guidance recommends API 24 to avoid certain Java default-interface-method runtime failures on older Android releases. API 22 is therefore a below-recommendation compatibility target, not one that the manifest or build alone can certify; the physical startup check below is mandatory.
 
@@ -44,30 +44,42 @@ Acceptance:
 
 ## 3. Install and capture startup behavior
 
+Read the package ID from the APK first; it changes with each Actions run.
+
 PowerShell:
 
-```powershell
-adb install -r .\PKForge.apk
+\`\`\`powershell
+$package = ((aapt dump badging .\PKForge.apk | Select-String "^package: name='([^']+)'").Matches.Groups[1].Value)
+$package
+\`\`\`
+
+Install and launch that exact package:
+
+\`\`\`powershell
+adb install .\PKForge.apk
 adb logcat -c
-adb shell am force-stop org.pkforge.app.debug
-adb shell monkey -p org.pkforge.app.debug 1
+adb shell am force-stop $package
+adb shell monkey -p $package 1
 Start-Sleep -Seconds 15
 adb logcat -d -v time | Select-String -Pattern "PKForgeBoot|PKForge|AndroidRuntime|FATAL EXCEPTION|Caused by:|NoClassDefFoundError|JobIntentService"
-adb shell dumpsys meminfo org.pkforge.app.debug
-```
+adb shell dumpsys meminfo $package
+\`\`\`
 
 Command Prompt (CMD), which also keeps the output compact enough to paste into chat:
 
-```bat
-adb install -r .\PKForge.apk
+\`\`\`bat
+for /f "tokens=2 delims='" %P in ('aapt dump badging .\PKForge.apk ^| findstr /b "package:"') do set PKFORGE_PACKAGE=%P
+echo %PKFORGE_PACKAGE%
+adb install .\PKForge.apk
 adb logcat -c
-adb shell am force-stop org.pkforge.app.debug
-adb shell monkey -p org.pkforge.app.debug 1
+adb shell am force-stop %PKFORGE_PACKAGE%
+adb shell monkey -p %PKFORGE_PACKAGE% 1
 timeout /t 15 >nul
 adb logcat -d -v time | findstr /i /c:"PKForgeBoot" /c:"PKForge" /c:"AndroidRuntime" /c:"FATAL EXCEPTION" /c:"Caused by:" /c:"NoClassDefFoundError" /c:"JobIntentService"
-```
+adb shell dumpsys meminfo %PKFORGE_PACKAGE%
+\`\`\`
 
-The current diagnostic build emits ordered markers for each startup dependency (`startup resolve ... enter/done`), then for HomePage construction and the diagnostic touch-mode property read. The last marker identifies the stage that did not return. Do not use an old APK's log as evidence for a newer source revision.
+The current diagnostic build emits ordered markers for each startup dependency (\`startup resolve ... enter/done\`), then for HomePage construction and the diagnostic touch-mode property read. The last marker identifies the stage that did not return. Do not use an old APK's log as evidence for a newer source revision.
 
 Acceptance:
 - install succeeds without ABI incompatibility.
