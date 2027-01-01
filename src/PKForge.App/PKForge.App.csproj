@@ -28,9 +28,12 @@
          otherwise expects assemblies in an app-private override directory and
          aborts before MAUI can start. -->
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
-    <!-- Android's Mono loader can mmap these embedded assembly DSOs only when
-         APK entries are stored, never ZIP-compressed. -->
-    <AndroidStoreUncompressedFileExtensions>.so;$(AndroidStoreUncompressedFileExtensions)</AndroidStoreUncompressedFileExtensions>
+    <AndroidEnableFastDeployment>false</AndroidEnableFastDeployment>
+    <!-- Keep the self-contained diagnostic package in the same single-store mode
+         used by release builds, rather than relying on IDE deployment. -->
+    <AndroidUseAssemblyStore>true</AndroidUseAssemblyStore>
+    <!-- The Mono loader memory-maps packaged assemblies/native payloads from the APK. -->
+    <AndroidStoreUncompressedFileExtensions>.dll;.so;$(AndroidStoreUncompressedFileExtensions)</AndroidStoreUncompressedFileExtensions>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="10.0.20" />

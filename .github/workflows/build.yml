@@ -1,116 +1,285 @@
-name: build
+# PKForge Engineering Progress Ledger
 
-on:
-  push:
-    branches: [main]
-    tags: ['v*']
-  pull_request:
-  workflow_dispatch:
+This file is the durable source of truth for work performed by the assistant on this fork. Update it in the same branch as code changes. Read it before every new work session and continue from the first unchecked item; do not repeat completed research unless new evidence contradicts it.
 
-# Only the newest commit on a PR needs a full test/build run.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+## Project contract
 
-jobs:
-  test-and-build:
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-      - name: Check the tag against the app's version
-        if: github.ref_type == 'tag'
-        run: |
-          version=$(sed -n 's:.*<ApplicationDisplayVersion>\(.*\)</ApplicationDisplayVersion>.*:\1:p' src/PKForge.App/PKForge.App.csproj)
-          if [[ "v$version" != "$GITHUB_REF_NAME" ]]; then
-            echo "The project says $version, the tag says $GITHUB_REF_NAME."
-            exit 1
-          fi
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.403
-      - name: Install MAUI Android workload
-        run: dotnet workload install maui-android --version 10.0.403
-      - name: Restore
-        run: dotnet restore PKForge.sln
-      - name: Test
-        run: |
-          dotnet test tests/PKForge.Domain.Tests/PKForge.Domain.Tests.csproj --no-restore --configuration Release
-          dotnet test tests/PKForge.Engine.Tests/PKForge.Engine.Tests.csproj --no-restore --configuration Release
-      - name: Decode permanent release signing key
-        if: github.ref_type == 'tag'
-        env:
-          PKFORGE_ANDROID_KEYSTORE_BASE64: ${{ secrets.PKFORGE_ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          if [[ -z "$PKFORGE_ANDROID_KEYSTORE_BASE64" ]]; then
-            echo "Permanent release signing secret is missing."
-            exit 1
-          fi
-          printf '%s' "$PKFORGE_ANDROID_KEYSTORE_BASE64" | base64 --decode > "${RUNNER_TEMP}/pkforge-release.p12"
-      - name: Build Android APK
-        shell: bash
-        env:
-          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/pkforge-release.p12
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.PKFORGE_ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.PKFORGE_ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.PKFORGE_ANDROID_KEY_PASSWORD }}
-        run: |
-          configuration="Debug"
-          # The PR APK is installed by sideloading, not by Visual Studio deployment.
-          # Embed the managed assemblies and use a distinct package so it can coexist with a release install.
-          signing_args=(-p:AndroidKeyStore=false -p:DiagnosticBuild=true)
-          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
-            configuration="Release"
-            signing_args=(
-              -p:AndroidKeyStore=true
-              -p:AndroidSigningKeyStore="$ANDROID_KEYSTORE_PATH"
-              -p:AndroidSigningStorePass="$ANDROID_KEYSTORE_PASSWORD"
-              -p:AndroidSigningKeyAlias="$ANDROID_KEY_ALIAS"
-              -p:AndroidSigningKeyPass="$ANDROID_KEY_PASSWORD"
-            )
-          fi
-          dotnet build src/PKForge.App/PKForge.App.csproj --no-restore \
-            --configuration "$configuration" -f net10.0-android "${signing_args[@]}"
-      - name: Remove the signing key
-        if: always() && github.ref_type == 'tag'
-        run: rm -f "${RUNNER_TEMP}/pkforge-release.p12"
-      - name: Locate APK
-        id: apk
-        run: |
-          apk=$(find src/PKForge.App/bin -name '*-Signed.apk' | head -1)
-          echo "path=$apk" >> "$GITHUB_OUTPUT"
-          echo "name=PKForge-${GITHUB_REF_NAME}.apk" >> "$GITHUB_OUTPUT"
-      - name: Verify permanent release signature
-        if: github.ref_type == 'tag'
-        run: |
-          expected="E2:6F:3F:FF:8A:89:00:D8:5E:D8:EF:72:E1:CA:7F:50:33:D2:A5:57:98:0B:26:19:F1:1D:6D:E2:10:09:BF:D8"
-          actual=$(keytool -printcert -jarfile "${{ steps.apk.outputs.path }}" | tr -d '\r' | grep -m1 'SHA256:')
-          echo "$actual"
-          echo "$actual" | grep -Fq "$expected"
-      - name: Verify Fire HD 10 APK compatibility
-        env:
-          APK_PATH: ${{ steps.apk.outputs.path }}
-        run: python3 scripts/verify-fire-hd10-apk.py "$APK_PATH"
-      - uses: actions/upload-artifact@v4
-        if: github.ref_type != 'tag'
-        with:
-          name: pkforge-apk
-          path: ${{ steps.apk.outputs.path }}
-          retention-days: 3
-      - name: Stage release asset
-        if: github.ref_type == 'tag'
-        run: cp "${{ steps.apk.outputs.path }}" "PKForge-${GITHUB_REF_NAME}.apk"
-      - name: Release
-        if: github.ref_type == 'tag'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          apk="PKForge-${GITHUB_REF_NAME}.apk"
-          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "$apk" --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" "$apk" --generate-notes
-          fi
+- Repository: `NorthBound-PNW/PKForge`
+- Upstream: `sofianeelhor/PKForge`
+- Working branch: `work/fire-hd10-offline-retrofit`
+- Tracking PR: [#1](https://github.com/NorthBound-PNW/PKForge/pull/1)
+- Baseline: `9e6237a7e48cf56a9ec8b9040ac83a829d98b5a7` (PKForge 3.3.2)
+- Target: Amazon Fire HD 10 (2017), Fire OS 5.7.1.0 / Android 5.1 (API 22), 2 GB RAM.
+- Non-negotiable: full core functionality offline, self-contained on one tablet. No mandatory account, cloud service, network, second device, or cross-device pairing.
+- Never claim a fix or test passes without an observed test result. Keep reported, source-traced, reproduced, fixed, and verified as separate statuses.
+- Preserve original user saves. Use copies/fixtures for destructive tests.
+- Keep all changes on the working branch until reviewed and validated.
+
+## Status vocabulary
+
+- **Reported** — upstream/user report exists.
+- **Source-traced** — relevant implementation and likely cause identified.
+- **Reproduced** — a failing test or controlled reproduction demonstrates it.
+- **Fixed-unverified** — code and regression test added, but tests not yet run.
+- **Verified** — regression test/build/physical test observed passing.
+- **Blocked** — external dependency/access/device action required.
+
+## Completed work
+
+### Repository and project baseline
+- [x] Confirmed fork default branch `main` is pinned to baseline SHA above.
+- [x] Confirmed source solution layout: App, Domain, Engine, Infrastructure, Chrome, tests, plus PKHeX and plugin submodules.
+- [x] Confirmed `.NET 10.0.403`, MAUI 10.0.20, Android target `net10.0-android`.
+- [x] Confirmed the official Amazon spec for Fire HD 10 (2017/KFSUWI): 32-bit Android ABI, MT8173 64-bit CPU, Android 5.1/API22, 2 GB RAM, 128 MB default app heap. The original arm64-only project could not install on this device.
+- [x] Patched working-branch App csproj to `RuntimeIdentifiers=android-arm;android-arm64` and `SupportedOSPlatformVersion=21.0` (commit `aef5b67565a2b4237aa7e669c916318efa0d20a1`). SkiaSharp native assets include armeabi-v7a; full APK native-library inspection and physical install still pending.
+- [x] Inspected Android manifest source and SAF file/folder access implementation. Actual merged APK manifest/provider behavior remains unverified.
+- [x] Inspected build workflow: restore solution, test Domain and Engine, build Android APK, upload artifact on non-tag events.
+- [x] Confirmed fork currently reports zero Actions workflow runs, including after PR branch updates. CI execution is therefore **blocked/unverified**, not passing.
+- [x] Created compatibility/bug audit: `docs/FIRE_HD10_COMPATIBILITY_AND_BUG_AUDIT.md`.
+
+### Bug triage — HaX Mode EV aggregate cap
+- Upstream report: PKForge 3.3.2; Unbound, Elite Redux, Radical Red; with HaX on and Hardcore off, two 252 EV stats leave only 6 for the third.
+- Source traced:
+  - `src/PKForge.Domain/Tuning.cs`: `TuneLimits.For` sets `TrainingTotal = 510`; `TuneMath.Reach` uses this aggregate total.
+  - `src/PKForge.App/Services/HaXMode.cs`: prior implementation only widened picker choices; it did not adjust tuning limits.
+  - `src/PKForge.App/Views/TuneWheel.cs`: stat wheel uses limits supplied by the bench/session.
+  - `src/PKForge.App/Views/DialEditor.Tune.cs`: alternate write path independently fetched unmodified limits.
+  - `src/PKForge.Engine/SaveEngineSession.cs`: per-format storage limits are enforced separately (Gen 3–5 255 raw EV storage, Gen 6+ 252; EV display/edit logic caps useful per-stat EVs at 252). Do not remove these storage/format constraints.
+  - `src/PKForge.Engine/EliteRedux/EliteReduxEngineSession.cs`: Elite Redux returns standard total-510 limits with hack-specific IV restrictions.
+  - Unbound and CFRU/ Radical Red have their own sessions; the UI-level policy is shared and avoids per-hack duplication.
+- Change made (commit `2108eed796b7fbb7be8c63ca0017ef7145bbc10b` plus subsequent commits):
+  - Added `TuneLimits.WithHaXMode(enabled, hardcore)`: removes only aggregate `TrainingTotal` when HaX is enabled, Hardcore is disabled, and training kind is EVs.
+  - Added `HaXMode.LimitsFor` to apply current preferences.
+  - Routed both `TuneWheel` and `DialEditor.Tune.Write` through the shared policy.
+  - Added `tests/PKForge.Domain.Tests/HaXTrainingLimitTests.cs` for Hax on, Hardcore precedence, Hax off, per-stat cap retention, and Gen 1/2 Stat Exp unchanged.
+- Current status: **Fixed-unverified**. Tests have not run because fork Actions has no runs and no local build environment is currently established. Do not call it verified yet.
+
+## Upstream bug reports already triaged (do not rediscover)
+- [x] HaX Mode 510 EV aggregate cap regression — source-traced and code patched; test pending.
+- [ ] Yellow Legacy rare-candy/item manipulation can freeze/glitch game (reported on PKForge 3.3.0; Retroid Pocket 5) — report exists; not reproduced; needs exact Yellow Legacy build and a copied save.
+- [ ] Gaia 3.2 misidentified as Crystal Advance Redux (upstream #121) — FireRedHackFormat structural detector path identified; likely false-positive or missing hack profile; needs sample save to confirm predicate and add a regression test.
+- [ ] Blaze Black 2 Redux 1.4.1 vanilla move/item mappings (upstream #124) — no dedicated SaveParser route/profile; it falls through standard B2W2 tables. Needs a versioned metadata profile and fixture before enabling edits.
+- [x] Quetzal species 1373/1375/1376 unknown (upstream #113) — mappings already exist in current baseline's Quetzal/Data/species.txt; added explicit regression tests in QuetzalTests.cs; execution pending.
+- [ ] Gen 3/4 TM/HM pouch ordering — reported; not yet source-traced.
+- [ ] Gen 2 Hall of Fame achievement not recognized — reported; not yet source-traced.
+- [ ] SAF/emulator folder discovery failure — reported; SAF source partially inspected; not reproduced.
+- [ ] Sprite pack download succeeds but animations fail to display — reported; not yet source-traced.
+
+## Current blockers / evidence gaps
+1. GitHub Actions: fork has zero workflow runs. PR updates should trigger `pull_request`, but no runs are appearing. Need owner to enable Actions for the fork if disabled (Repository Settings → Actions → General), then rerun/refresh CI. Do not add release tags to test because release workflow requires signing secrets.
+2. Physical Fire tablet: need ADB output for ABI and Android build details, then APK install and smoke test. Never infer 32-bit userspace solely from CPU architecture.
+3. No full local clone/build is currently available in the assistant environment. GitHub source files can be inspected and edited; build/test evidence must come from Actions or an established local build environment.
+4. ROM-hack bug reproduction requires exact hack versions and copied saves; do not test on a user's only save.
+
+## Next actions — continue in this order
+1. **Unblock CI.** Ask owner to enable Actions on the fork if disabled. Confirm a PR workflow run starts; inspect jobs/logs/artifacts. If workflow does not trigger despite Actions enabled, inspect event/branch filters and adjust the workflow.
+2. **Validate current patches.** Run Domain and Engine tests and Android build. Confirm the APK contains armeabi-v7a and arm64-v8a, minSdk <=22, and inspect all transitive native libraries. Fix any compile/test failures. Verify EV limits on standard Gen 3, Unbound, Elite Redux, and Radical Red; confirm Hardcore still blocks editing and preserves 510.
+3. **Finish app offline dependency audit.** Primary network touchpoints traced: updater, sprite add-ons, version-specific sprites, optional community content, and opt-in park weather. Their core-data paths are optional; version-sprite first-use may wait for HTTP timeout before fallback. Enumerate remaining app/engine/submodule paths and verify offline launch, local save edit, local Bank, backup, restore, import, and export.
+4. **Finish Android compatibility audit.** Confirm target device ABI; inspect MAUI 10/API22 minimum, manifest merge, native dependencies, SDK/minSdk, and SAF behavior. Build APK and inspect package metadata.
+5. **Continue P1 bug triage** with Yellow Legacy bag/item handling and ROM-hack metadata; obtain exact test fixtures before destructive tests.
+6. **Physical-device acceptance** on the Fire HD 10: install, offline smoke tests, SAF import/export, backup/restore, and save round-trip.
+
+## Progress update template
+
+For each work session append/update:
+- Date (UTC):
+- Branch and head SHA:
+- Files/areas inspected:
+- Changes/commits:
+- Tests actually run and exact results:
+- Bugs whose status changed:
+- Blockers:
+- Next exact task:
+
+## 2027-01-01 session update
+
+- Branch: `work/fire-hd10-offline-retrofit`; PR #1 head SHA is the authoritative current revision—read it from the PR rather than copying a stale SHA into this ledger.
+- Created PR #1 and initial compatibility audit.
+- Source-traced HaX Mode aggregate EV cap regression and routed TuneWheel plus all DialEditor stat-number, ready-made-spread, and write paths through one shared policy.
+- Added five Domain regression tests in `tests/PKForge.Domain.Tests/HaXTrainingLimitTests.cs`: HaX removes aggregate 510 cap, Hardcore precedence, HaX off retains cap, per-stat cap remains 252, Gen 1/2 Stat Exp unchanged.
+- Added required `PKForge.Domain` and `PKForge.App.Services` imports after reviewing changed file headers.
+- Source-traced primary network touchpoints: updater is asynchronous/15s timeout/failure-caught; sprite add-on quiet fetch is Wi-Fi/Ethernet-only and optional; version sprites and Poképark animation/portrait downloads now fast-fail when uncached/offline and use bundled fallbacks; cry downloads are connectivity-gated; community box is dormant/unregistered; real weather is opt-in/off by default; news store is local.
+- CI status: zero Actions runs still observed after PR commits; no tests/build claimed as passing. Container has Git and Java but no .NET SDK, so local dotnet tests/build cannot run here.
+- Next exact task: get GitHub Actions enabled for this fork (owner action may be required), then run Domain/Engine tests and Android build. After CI is available, inspect the remaining network callsites and proceed to Yellow Legacy layout support using an exact-version save fixture.
+
+### 2027-01-01 follow-up: broader upstream issue sweep
+
+- Enumerated current open upstream issues #125 through older open reports; captured the bug reports and relevant feature gaps in the compatibility audit.
+- Yellow Legacy (#120/#125): inspected the Yellow Legacy disassembly and the vanilla pret/pokeyellow disassembly. Yellow Legacy defines a 59-slot bag; vanilla Yellow defines 20. The bag is part of the serialized MainData block, so the extension shifts later fields. PKForge's pinned PKHeX SAV1 offsets remain vanilla. This is the likely root of the reported bag corruption; no write-path fix made without a real save fixture.
+- Gaia 3.2 (#121): identified the current route through the structural FireRedHackFormat detector; sample needed to determine false-positive signature.
+- Blaze Black 2 Redux 1.4.1 (#124): no dedicated profile/route in SaveParser; vanilla B2W2 move/item tables explain the report.
+- Quetzal #113: current data already contains 1373→1020, 1375→1022, 1376→1023. Added explicit regression test cases.
+- Gen III/IV TM/HM ordering #112: baseline writer already sorts TMHMs. Added tests for Emerald and Platinum.
+- Gen II Hall of Fame #102: confirmed explicitly unsupported by HallOfFameService.
+- Recharged Yellow #92: baseline includes route and test fixture; no duplicate implementation planned.
+- Test status remains unverified: GitHub Actions zero runs; no local .NET SDK. Added test files have not been executed.
+- Next exact task: unblock GitHub Actions; then run all tests/build. For Yellow Legacy, obtain an exact-version save copy before implementing custom layout support.
+
+### 2027-01-01 follow-up: confirmed target ABI and applied compatibility configuration
+
+- Amazon's official Fire Tablet Specifications identify Fire HD 10 (2017, 7th Gen / KFSUWI) as 32-bit ABI despite the MT8173 64-bit SoC; Android 5.1/API22; 2 GB RAM; default app heap 128 MB.
+- Microsoft .NET docs confirm android-arm maps to armeabi-v7a and MAUI 10 supports Android API 21+, while warning API 22 may encounter Java default-interface desugaring runtime issues (API24 recommended).
+- Added android-arm alongside android-arm64 and explicitly set SupportedOSPlatformVersion=21.0 in App csproj. SkiaSharp 3.116.1 native assets declare armeabi-v7a and arm64-v8a.
+- Status: configuration patched, but no APK build, APK inspection, or physical install has run yet because Actions has zero workflow runs and the local container has no .NET SDK.
+- Next exact task: enable Actions on the fork, then build and inspect the ABI/minSdk/native library contents; install on KFSUWI and test startup/memory.
+
+### 2027-01-01 follow-up: local backup and storage audit
+
+- Confirmed Android save file access uses ACTION_OPEN_DOCUMENT; linked folders use ACTION_OPEN_DOCUMENT_TREE and persistable URI grants. Save writes use SAF rwt, flush/read-back verification, and fail closed if provider cannot safely truncate/write.
+- Confirmed DataArchive exports PKForge-owned data: Bank, Item Bank, restore points, photos, presets, save identities, gifts, history, National Dex, achievements, Pokéwalker and selected preferences. Import previews merge/no-overwrite behavior, writes a safety archive first, and retains the newest three. Existing DataArchiveTests cover round-trip and merge behavior.
+- Confirmed PKForge folder mirror is optional and local to a user-selected SAF folder; pinned restore points are exported as .sav files but never imported from the mirror. Arbitrary original emulator save files are not included in DataArchive and remain in their emulator's storage.
+- Confirmed manifest allowBackup=true and OS cloud/device transfer rules include selected app data on Android versions that support those mechanisms. This is not required for offline operation; no change made pending product interpretation. Fire OS 5/API22 is below Android Auto Backup's API23 introduction.
+- Updated UI copy so full data export is described as a backup that can be restored on the same device, not only as a transfer to another device.
+- Added these findings to docs/FIRE_HD10_COMPATIBILITY_AND_BUG_AUDIT.md.
+- Test status remains pending; no Actions runs observed.
+
+### 2027-01-01 follow-up: optional network art fast-fail
+
+- Confirmed CryService already gates optional PokeAPI cry downloads on Internet/ConstrainedInternet and supports explicit bulk download; uncached cries are not part of core save editing.
+- Confirmed PokeparkSpriteService fetches optional PMDCollab animation sheets/portraits and retains bundled still-sprite fallback; its 12-second HTTP timeout could delay offline park presentation.
+- Patched SpriteService.TryGetVersionSprite to return the bundled-art fallback immediately when an optional version sprite is neither cached nor known absent and the device has no Internet. A one-minute retry window avoids repeated checks.
+- Patched PokeparkSpriteService.ReadAsync to check disk cache first, then fast-fail without HTTP when offline. Existing failure handling retains bundled still sprites and schedules a later retry.
+- Updated the compatibility audit. These are source-reviewed, not yet build/test/device verified.
+
+### 2027-01-01 follow-up: physical device runbook
+
+- Added docs/FIRE_HD10_TEST_RUNBOOK.md with PowerShell/ADB commands to verify model, API level, ABI, APK min/target SDK, native libraries, SHA-256, install/startup logs, memory, offline workflows, SAF permissions, and save integrity.
+- Linked the runbook from the compatibility audit.
+- Physical testing remains blocked until an APK is produced by CI and the tablet is connected for ADB testing.
+
+### 2027-01-01 follow-up: corrected Gen II Hall of Fame status
+
+- Rechecked issue #102 against the achievement path, not just HallOfFameService.
+- MuseumService.Read already checks SAV2 event flag 68 (Beat Elite Four); MuseumServiceTests.Gen2IsChampionOnceTheTeamEnteredTheHallOfFame covers Gold, Silver, Crystal, and English/Japanese/Korean/French language combinations.
+- Correct status: the achievement bug is already addressed in the current baseline. Gen II HOF team records remain unsupported in the separate HallOfFameService/UI, but that is not the reported achievement defect. No duplicate code change.
+
+### 2027-01-01 follow-up: emulator folder issue diagnosis
+
+- Upstream #111 Pizza Boy log shows 16 files enumerated, two candidate saves attempted, both parser-rejected and cached. This is not evidence of a SAF folder-listing failure. Needs the rejected Pokémon Blue .sav copy to distinguish invalid/unsupported save from stale rejection cache.
+- Upstream #37 Eden scanner currently searches only nand/user/save, user/save, and save under the granted root. A custom root containing main files directly is not found; a safe root-level fallback may be feasible, but needs a regression test with a realistic folder tree.
+- Updated audit issue table. No scanner code changed.
+
+### 2027-01-01 follow-up: HaX policy applied to all stat editor surfaces
+
+- A second pass found that the main DialEditor also has stat-number rows, ready-made EV spreads, and touch-mode quick actions outside TuneWheel.
+- Patched every Session.GetTuneLimits call in DialEditor.Pages.cs and DialEditor.Touch.Stats.cs through HaXMode.LimitsFor; DialEditor.Tune.Write was already routed through it.
+- Re-scanned every DialEditor partial: all remaining GetTuneLimits calls are now wrapped in HaXMode.LimitsFor. TuneWheel constructor also applies it.
+- This closes the main editor path gap; regression tests still require execution in CI.
+
+### 2027-01-01 follow-up: additional upstream issue sweep
+
+- Added #109 Android 15 home-screen widget complaint to the issue register. It is platform-specific to a Galaxy A14 / Android 15 and is not a Fire OS 5 save-editing blocker; leave low priority until target compatibility is stable.
+- Reviewed all currently open upstream issues. Remaining open items are predominantly feature requests or hack-support requests; the audit keeps them separate from reproduced defects.
+
+
+## 2027-01-01 follow-up — RetroArch and emulator compatibility
+
+- User confirmed GitHub Actions/workflows have now been enabled on the fork. Workflow metadata is active (build, workflow id 476497136), but the repository still reports zero runs and the current PR head has zero check-runs. This is not a passing CI result. A new branch commit is being used to trigger the PR workflow after enabling Actions.
+- User's intended game sequence: FireRed (GBA), Emerald (GBA), HeartGold (DS), Platinum (DS), Black (DS), Black 2 (DS). Existing emulator setup is RetroArch; prior setup installed Gambatte and gpSP. The previous recommendation was mGBA for GBA; DS core/app is not yet selected.
+- Source review confirms this fork already has a RetroArch integration:
+  - EmulatorKind.RetroArch is a persisted emulator type.
+  - AndroidEmulatorScanner handles RetroArch as a flat recursive save tree, searches the linked folder and per-core saves/core folders, and excludes states and ROM folders to keep scanning fast.
+  - Candidate extensions include .sav, .srm, .dsv, .dat, .bin, etc.; each candidate is accepted only after parsing its actual bytes, not by extension alone.
+  - SaveEngine unwraps RetroArch rzip battery-save containers before parsing and re-wraps them after edits. The wrapper validates chunk sizes, checksums, truncation, and a 32 MB cap.
+  - Existing Engine tests cover rzip encode/decode/repack, malformed container rejection, Gen 3 RTC trailers inside/outside RetroArch rzip, DS .dsv raw/DeSmuME footer handling, and edit/reopen preservation. These are source-reviewed only; still unexecuted.
+- Compatibility conclusion: RetroArch is an explicitly supported save source in the current codebase, and the planned GBA/DS generations are within PKForge's save-engine coverage. That does not yet prove each Android RetroArch core's exact on-disk save location, naming, or Fire OS SAF behavior. The actual linked RetroArch folder and real copied save files must be tested. Save states (.state, .state1, etc.) are not battery saves and must never be imported as PKForge save files.
+- Safety workflow: close the game/content in RetroArch after making an in-game save before opening/editing the battery save in PKForge; do not leave the core running while PKForge writes, because the emulator can overwrite the editor's changes on exit. Always make a separate copy before first test and verify the edited save by reopening it in RetroArch.
+- CI state: Actions is now reported enabled by user, but no run has yet appeared. Inspect the newly triggered PR run and fix any failures; do not mark tests verified until logs show green results.
+
+
+## 2027-01-01 follow-up — Core ABI audit for user's game sequence
+
+- Reviewed current Libretro documentation and Android core buildbot indexes against the already-confirmed Fire HD 10 (2017) 32-bit Android userspace (armeabi-v7a).
+- Critical compatibility note: newer melonDS DS explicitly lists Android arm64 only; it is not a candidate for this tablet's 32-bit process ABI. The 32-bit Android nightly core directory currently publishes both desmume_libretro_android.so.zip and desmume2015_libretro_android.so.zip. These are candidates for HeartGold, Platinum, Black and Black 2; actual emulator performance/gameplay on the MT8173 device remains untested.
+- RetroArch Android's universal package supports armeabi-v7a; the aarch64-only package does not. Do not replace the user's existing RetroArch installation before checking its package and preserving config/save folders.
+- GBA: keep the user's existing gpSP core as initial target; mGBA is optional only if a 32-bit core is available and performs well. The save editor supports the actual GBA save data independently of the chosen core.
+- Updated docs/FIRE_HD10_TEST_RUNBOOK.md with this ABI/core selection guidance and physical acceptance checklist.
+- New engine test added to EmulatorContainerTests.cs for raw and DeSmuME-footer save round-trips across all four DS titles in the intended order (HeartGold, Platinum, Black, Black 2). This awaits CI execution. This adds explicit Gen 4 coverage, since existing synthetic DeSmuME wrapper regression primarily exercised Gen 5 Black.
+- Current CI observation at time of update: four PR runs exist; the first three are still in the Test step, and the newest run for the explicit DS test commit is queued/in progress. Restore passed on all three older runs. No test/build conclusion can yet be reported. The log download endpoint returned BlobNotFound while jobs are still running; retry after completion.
+
+
+## 2027-01-01 follow-up — First CI green and APK ABI inspection
+
+- GitHub Actions is now active. Three earlier PR runs have completed successfully (runs 53112515806, 53112545780, 53112584995). The most useful detailed validation is run 53112545780 for commit 4f68b8c9e6eeabe64eea7e4bda0547b53b918324:
+  - Domain tests: 2,679 passed, 0 failed, 0 skipped.
+  - Engine tests: 3,107 passed, 0 failed, 0 skipped.
+  - Android Debug build: succeeded.
+  - Debug APK artifact uploaded (artifact id 18391047036; expires 2027-01-04).
+- Downloaded and inspected that APK. Observed package `org.pkforge.app`, version 3.3.2, minSdk 21, targetSdk 36, and native-code directories for both `armeabi-v7a` and `arm64-v8a`. Verified ELF headers: `libSkiaSharp.so` for armeabi-v7a is ELF32/ARM and arm64-v8a is ELF64/AArch64. SHA-256 of that APK: `e46378ae808b18642a616aefea37052b266f985857b960c6822d64794fc16730`.
+- This is verified for the code state at commit 4f68b8c9e6eeabe64eea7e4bda0547b53b918324. It predates the newly added DS-game raw/DeSmuME-footer tests in commit 4da742a4be0639ca222942c93753fe468362028d, so those targeted additions still require a passing run on the newer code.
+- Physical Fire HD 10 install/launch remains **blocked/unverified**. API22 is above the APK's minSdk21 and the required 32-bit native libraries are present, but MAUI 10's Java/runtime behavior on Fire OS 5 has not been proven. A targetSdk 36 manifest on the old Fire OS also must be checked by actual installation/runtime, not inferred from the manifest alone.
+- Current PR head at time of this entry: 958840af278bab68aaeb7ef3528ec87b95c526a5. Runs for commits 4da742a4... (DS test) and 958840af... (latest docs) remain in progress at the Test step. Recheck both before marking current head verified.
+- APK artifact size is 74,628,897 bytes (about 71.2 MiB); the artifact ZIP is 70,851,579 bytes. Keep this in mind for tablet storage/download.
+
+
+## 2027-01-01 follow-up — Gen 4 DS regression fixture correction
+
+- New targeted DS save tests in commit 4da742a4be0639ca222942c93753fe468362028d exposed a test-fixture problem, not an app-source assertion failure: HeartGold and Platinum failed at `BlankSaveFile.Get(...).Write()` before engine parsing. PKHeX's parameterless SAV4 constructor is an intentionally non-exportable scratch object whose general/storage buffers are separate; `SAV4.SetChecksums()` also writes checksums for the full 0x80000-byte two-partition image and its Gen4 extra blocks. The test attempted to serialize that scratch object as if it were a cartridge image, so `BlockInfo4.GetRevision` indexed beyond the scratch `Data` buffer.
+- Replaced the synthetic Gen4 setup in `tests/PKForge.Engine.Tests/EmulatorContainerTests.cs` with `CreateGen4Save`: allocates a full 0x80000 image, writes a valid second-general-partition size and SDK magic footer, sets generation 4's partition counters, constructs `SAV4HGSS`/`SAV4Pt` through their full-memory constructor, then serializes. This produces a real two-partition parser fixture rather than serializing the non-exportable blank scratch object. It is a test-only change; no production Gen4 code was changed.
+- The same test now exercises raw battery data and a DeSmuME footer for all four planned DS titles: HeartGold, Platinum, Black and Black 2, checking parse, edit, serialization length, footer preservation, reopen, and trainer money readback.
+- Status: **fixture correction pending CI verification**. New run 53113692530 is associated with commit 6e9a39ae065aaa37efbd9a64bc5129f92d599edb; it was queued/pending when checked. Older failures for 4da742a4... and 958840af... remain historical failed attempts; do not overwrite those results. Earlier CI run 4f68b8c... passed all baseline suites and APK build.
+
+
+## 2027-01-01 follow-up — offline item lookups and corrected Gen4 fixture
+
+- Found three optional, user-visible PokéAPI enrichments on the actual item screens: ItemArt (icons in the bag), ItemLoreSource (bag item lore), and ItemText (Item Bank item descriptions). Their network calls were not all gated before the request; the first offline miss could wait up to 10 seconds. ItemLoreSource and ItemText also wrote the same long-lived .miss marker for transient connection failures as for a true missing item.
+- Updated all three to check MAUI Connectivity before HTTP, recheck after entering their request gates, and use a one-minute in-memory retry backoff while offline / during transient API failures. Existing local caches are returned before checking the network. Only HTTP 404 or a valid response with no item text/lore writes the long-lived not-found marker.
+- Added migration behavior: old empty .miss marker files written by previous versions for any failure are deleted and retried, rather than incorrectly treated as confirmed not-found. This restores enrichment on a later connected session.
+- These are display-only enhancements. Their absence never prevents bag editing, Item Bank transfers, local save parsing, or Bank operations. New offline first-use/return-online behavior still needs physical Fire tablet acceptance.
+- Gen4 DS fixture: the first new test implementation failed only while attempting to serialize the parameterless, non-exportable PKHeX SAV4 scratch instance. Replaced it with a full 0x80000 two-partition retail-shaped memory fixture and second-partition size/magic footer, then instantiate SAV4HGSS/SAV4Pt with the full-memory constructor. The four-game matrix tests raw and DeSmuME-footer battery file shapes, parse/edit/serialize/reopen, trainer read-back, and preservation of the 0x7A-byte DeSmuME footer.
+- CI history: the older DS-test attempts for commits 4da742a4... / 958840af... / 1dbc94c... failed at the flawed Gen4 fixture; those failures are not suppressed. New full validation on the current branch is pending after the fixture correction and item network gating. The earlier complete green baseline remains run 53112545780 (2,679 Domain + 3,107 Engine passed; Debug APK built).
+
+
+## 2027-01-01 follow-up — green end-to-end CI and APK artifact verification
+
+- Code/test revision: f6bd3f32f962ca3c60c574df6233841d27831bc7. GitHub Actions run 53114354942 completed successfully.
+- Domain tests: **2,688 passed, 0 failed, 0 skipped**. Engine tests: **3,111 passed, 0 failed, 0 skipped**. MAUI Android Debug APK build succeeded.
+- This is the first green run including the corrected Gen 4 DS save fixtures and expanded RetroArch filename coverage for the intended FireRed, Emerald, HeartGold, Platinum, Black and Black 2 games, while rejecting ROM files and save-state files.
+- Exact APK inspected from artifact 18391920969:
+  - SHA-256: 851abc8cb5fd646dfb28b6a7da445baa44e0c7a93352604e331d79b737a983eb.
+  - Package org.pkforge.app, version 3.3.2, minSdk 21, targetSdk 36 (manifest parsed from the APK).
+  - 13 native libraries under armeabi-v7a and 13 under arm64-v8a, matching library name sets; each ELF class and machine matches its ABI. libSkiaSharp, libmonodroid and libxamarin-app are present for both.
+- Added scripts/verify-fire-hd10-apk.py, a dependency-free binary-manifest and ELF verifier. It has been executed against the exact APK and passed. CI now runs this verifier after APK build and before artifact upload, enforcing package id, minSdk <=22, both ABI payloads, critical libraries and ELF class/machine on every run.
+- Physical install/launch on KFSUWI / Fire OS 5 remains unverified. The artifact has the expected ABI and manifest settings but targetSdk36/MAUI runtime compatibility on Android 5.1 must still be physically tested. Do not mark the tablet acceptance gate complete until install, launch, memory, offline, SAF and save round-trip steps pass.
+
+
+## 2027-01-01 follow-up — CI and Fire HD 10 APK gate confirmed green
+
+- Latest full CI run: [53115390984](https://github.com/NorthBound-PNW/PKForge/actions/runs/53115390984), commit b6c04941c1edfa0f2c775c85a553c6b315c6ffab — completed success.
+- Domain tests: 2,688 passed, 0 failed, 0 skipped. Engine tests: 3,111 passed, 0 failed, 0 skipped.
+- MAUI Android Debug APK build succeeded.
+- New CI verifier step `Verify Fire HD 10 APK compatibility` also passed: package `org.pkforge.app`, minSdk 21, targetSdk 36, 13 ARMv7/ELF32 and 13 ARM64/ELF64 libraries, matching native library sets. This verifies the APK payload automatically on subsequent builds.
+- Artifact: `pkforge-apk`, id 18391988505, approximately 67.6 MiB (70,851,574 bytes), expires 2027-01-04 08:55:42 UTC. Download from the run's Artifacts section. It is an unsigned-for-release Debug build (Android debug signature), not a public release package.
+- PR #1 is still open and draft; no changes have been merged to main.
+- Next acceptance gate is physical Fire HD 10 testing: clean install/launch on Fire OS 5.7.1.0, confirm app survives startup, link the actual RetroArch Save Files folder through Android's folder picker, scan a disposable GBA save and a DS save, edit/reopen, round-trip each through its actual RetroArch core, then repeat with Wi-Fi disabled. Validate storage/memory, backup/restore and export via SAF as described in the runbook.
+- Device-runtime warning remains: API22 and ARMv7 payload have passed static/build validation, but MAUI 10 runtime compatibility on Android 5.1/Fire OS 5 and targetSdk 36 behavior are not proven until install/launch succeeds on the tablet.
+
+
+## 2027-01-01 follow-up — physical startup crash captured and packaging root cause identified
+
+- User installed the CI APK on the Fire HD 10 (KFSUWI / Fire OS 5.7.1.0) and reported that it immediately closed.
+- Captured ADB logcat from the device. The native runtime abort is explicit: `No assemblies found in '/data/data/org.pkforge.app/files/.__override__/armeabi-v7a' ... Assuming this is part of Fast Deployment. Exiting...`; the following line states that APK entries under `lib/armeabi-v7a/` must be stored uncompressed. The process aborts with SIGABRT. This is a reproducible packaging/deployment-mode failure, not yet evidence of a general MAUI 10/API22 incompatibility.
+- Root cause traced to `.github/workflows/build.yml`: PR builds selected `Debug` but did not set `DiagnosticBuild=true`. The project already defines that diagnostic mode to embed managed assemblies in the APK, store assembly DSOs uncompressed, and use the separate package ID `org.pkforge.app.debug`; the CI artifact accidentally used ordinary Debug Fast Deployment and was not self-contained for sideloading.
+- Fix committed for the next PR build: pass `-p:DiagnosticBuild=true` for non-release Debug APKs. Release-tag builds retain the production package ID and existing signing path.
+- Strengthened `scripts/verify-fire-hd10-apk.py`: accept the production or diagnostic package ID; require an embedded managed assembly store for both ABIs; require every entry in each `lib/<abi>/` folder to be ZIP_STORED; continue validating ELF class/machine and native dependencies. This makes the exact class of packaging failure a CI failure rather than relying on manual tablet testing.
+- Updated `docs/FIRE_HD10_TEST_RUNBOOK.md` to install the new diagnostic package alongside the original failing app and use `org.pkforge.app.debug` for launch/log/memory commands.
+- Verification status: the user-provided crash log confirms the old artifact failure. The packaging fix is committed but remains **unverified until the next Actions run passes the stricter APK verifier and the rebuilt diagnostic APK launches physically on the tablet**. Do not uninstall the original app or alter RetroArch/save data.
+- References: Microsoft documents that Fast Deployment omits assemblies from the APK and recommends `EmbedAssembliesIntoApk=true` for a self-contained package (https://learn.microsoft.com/en-us/dotnet/android/building-apps/build-process; https://learn.microsoft.com/en-us/dotnet/android/messages/xa0129). The .NET Android assembly-store documentation specifies that embedded stores live in ABI-specific `lib/` directories and are mapped at runtime (https://github.com/dotnet/android/blob/main/Documentation/project-docs/AssemblyStores.md).
+
+
+## 2027-01-01 CI follow-up — foreign-origin trainer preservation
+
+- Run 53118570111 completed with a test-stage failure: all 2,688 Domain tests passed; 3,110 of 3,111 Engine tests passed. The failing case was `LegalizeEdgeTests.A_shadow_pokemon_brought_to_Platinum_keeps_its_trainer` for Togetic. The APK build and artifact steps were not reached.
+- The failure returned the open save's trainer (Red) instead of the original GameCube trainer (Wes). Inspection found that `RegenerateAtOrigin` eagerly scanned current-game encounters at the transferred met location before attempting the already-known older-generation encounter from `EncounterMatch`. That scan shared a six-second deadline and could consume the full budget before the known original encounter was tried.
+- Corrected the search order with a lazy candidate iterator: attempt the known older-generation encounter first; only perform the current-game location scan if that attempt does not produce a valid repair and time remains. This targets the timeout/order defect without weakening the trainer-preservation assertion or increasing global timeouts.
+- Validation status: **pending** on the next CI run. The replacement APK is not available until the tests pass, the self-contained diagnostic APK builds, and the APK verifier passes. Physical Fire HD 10 launch remains required after that.
+
+
+## 2027-01-01 APK packaging verifier refinement
+
+- Run 53119253148 completed with both test suites passing and Android APK build succeeding, but the APK verifier failed because it required per-ABI assembly-store DSOs and did not account for the individual `assemblies/*.dll` layout supported by the .NET 10 Mono runtime. The verifier failure itself was a detection-gate failure; it did not establish that the APK lacked all embedded assemblies.
+- Current .NET for Android documentation confirms that Debug Fast Deployment excludes managed assemblies from the APK, while embedded assemblies can be represented either as assembly-store payloads or (for Mono) individual assemblies. Assembly-store files are per ABI and stored under `lib/{ABI}/`; Mono also supports disabling the store in favor of individual DLLs. See Microsoft Learn build-property/build-process documentation and the .NET Android AssemblyStores documentation (URLs tracked in PR discussion).
+- Refined the diagnostic build to explicitly set `AndroidEnableFastDeployment=false`, `EmbedAssembliesIntoApk=true`, and `AndroidUseAssemblyStore=true` in both the project diagnostic configuration and CI build invocation. Added `.dll` to the uncompressed-extension list for the fallback individual-DLL layout.
+- Refined `scripts/verify-fire-hd10-apk.py` to accept either complete per-ABI assembly-store DSOs or a required set of embedded PKForge/PKHeX DLLs under `assemblies/`; the individual DLL alternative must be ZIP-stored. It now reports the found assembly payload when neither valid layout is present.
+- Updated the Fire HD 10 runbook's packaging acceptance criteria.
+- Validation status: fixed-unverified; new CI run required. Do not install until the verifier passes and the diagnostic APK is uploaded.

@@ -1,103 +1,116 @@
-#!/usr/bin/env python3
-"""Verify an APK has the package and 32-bit ABI required by Fire HD 10 (2017)."""
-import struct
-import sys
-import zipfile
-from pathlib import Path
+name: build
 
-NO_INDEX = 0xFFFFFFFF
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
 
-def u16(b, p): return struct.unpack_from("<H", b, p)[0]
-def u32(b, p): return struct.unpack_from("<I", b, p)[0]
+# Only the newest commit on a PR needs a full test/build run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
-def length8(b, p):
-    n = b[p]; p += 1
-    if n & 0x80: return ((n & 0x7F) << 8) | b[p], p + 1
-    return n, p
-
-def length16(b, p):
-    n = u16(b, p); p += 2
-    if n & 0x8000: return ((n & 0x7FFF) << 16) | u16(b, p), p + 2
-    return n, p
-
-def manifest_values(b):
-    if u16(b, 0) != 3: raise ValueError("Manifest is not Android binary XML")
-    strings, found, p = [], {}, u16(b, 2)
-    while p + 8 <= len(b):
-        typ, header, size = u16(b, p), u16(b, p + 2), u32(b, p + 4)
-        if size < header or p + size > len(b): raise ValueError("Malformed manifest chunk")
-        if typ == 1:
-            count, flags, start = u32(b, p + 8), u32(b, p + 16), u32(b, p + 20)
-            strings = []
-            for i in range(count):
-                q = p + start + u32(b, p + header + i * 4)
-                if flags & 0x100:
-                    _, q = length8(b, q); n, q = length8(b, q)
-                    s = b[q:q+n].decode("utf-8")
-                else:
-                    n, q = length16(b, q)
-                    s = b[q:q+n*2].decode("utf-16le")
-                strings.append(s)
-        elif typ == 0x0102:
-            name_id = u32(b, p + 20)
-            tag = strings[name_id]
-            astart, asize, acount = u16(b, p + 24), u16(b, p + 26), u16(b, p + 28)
-            if asize < 20: raise ValueError("Unexpected manifest attribute size")
-            attrs = {}
-            for i in range(acount):
-                q = p + 16 + astart + i * asize
-                ni, raw, vt, vd = u32(b, q + 4), u32(b, q + 8), b[q + 15], u32(b, q + 16)
-                name = strings[ni]
-                attrs[name] = strings[raw] if raw != NO_INDEX else vd if vt == 0x10 else (vt, vd)
-            if tag in ("manifest", "uses-sdk"): found[tag] = attrs
-        p += size
-    if "manifest" not in found or "uses-sdk" not in found: raise ValueError("Package/SDK metadata missing")
-    return found
-
-def verify(path):
-    with zipfile.ZipFile(path) as apk:
-        names = set(apk.namelist())
-        meta = manifest_values(apk.read("AndroidManifest.xml"))
-        package = meta["manifest"].get("package")
-        sdk = meta["uses-sdk"]
-        minimum, target = sdk.get("minSdkVersion"), sdk.get("targetSdkVersion")
-        if package not in ("org.pkforge.app", "org.pkforge.app.debug"):
-            raise ValueError(f"Unexpected package: {package}")
-        if not isinstance(minimum, int) or minimum > 22: raise ValueError(f"minSdkVersion must be <=22, got {minimum}")
-        specs = {"armeabi-v7a": (1, 40), "arm64-v8a": (2, 183)}
-        sets = {}
-        for abi, (klass, machine) in specs.items():
-            prefix = f"lib/{abi}/"
-            libs = {n[len(prefix):] for n in names if n.startswith(prefix) and n.endswith(".so")}
-            for required in ("libSkiaSharp.so", "libmonodroid.so", "libxamarin-app.so"):
-                if required not in libs: raise ValueError(f"{abi} missing {required}")
-            if not libs: raise ValueError(f"No native libraries for {abi}")
-            assembly_stores = {
-                lib for lib in libs
-                if "libassembly-store" in lib.lower()
-                or ("libassemblies." in lib.lower() and ".blob.so" in lib.lower())
-            }
-            if not assembly_stores:
-                raise ValueError(f"{abi} is missing the embedded managed assembly store; Fast Deployment artifacts cannot be sideloaded")
-            # Android 5.1/.NET Android must be able to mmap every ABI DSO directly
-            # from the APK. A ZIP-compressed lib/armeabi-v7a entry causes runtime aborts.
-            for entry in apk.infolist():
-                if entry.filename.startswith(prefix) and entry.compress_type != zipfile.ZIP_STORED:
-                    raise ValueError(f"{entry.filename} must be stored uncompressed in the APK")
-            for lib in libs:
-                data = apk.read(prefix + lib)
-                if data[:4] != b"\x7fELF" or len(data) < 20: raise ValueError(f"{abi}/{lib} is not ELF")
-                if (data[4], u16(data, 18)) != (klass, machine):
-                    raise ValueError(f"{abi}/{lib} has wrong ELF class/machine")
-            sets[abi] = libs - assembly_stores
-        if sets["armeabi-v7a"] != sets["arm64-v8a"]:
-            raise ValueError("ARMv7 and ARM64 non-assembly native library sets do not match")
-    print(f"APK verified: {package}; minSdk={minimum}; targetSdk={target}")
-    print(f"Native ABI payload verified: {len(sets['armeabi-v7a'])} shared libraries per ABI, plus embedded assembly stores; all ABI entries are uncompressed")
-
-if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("Usage: verify-fire-hd10-apk.py <apk>")
-    try: verify(Path(sys.argv[1]))
-    except (OSError, ValueError, zipfile.BadZipFile, struct.error) as e:
-        raise SystemExit(f"APK compatibility verification failed: {e}")
+jobs:
+  test-and-build:
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Check the tag against the app's version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -n 's:.*<ApplicationDisplayVersion>\(.*\)</ApplicationDisplayVersion>.*:\1:p' src/PKForge.App/PKForge.App.csproj)
+          if [[ "v$version" != "$GITHUB_REF_NAME" ]]; then
+            echo "The project says $version, the tag says $GITHUB_REF_NAME."
+            exit 1
+          fi
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.403
+      - name: Install MAUI Android workload
+        run: dotnet workload install maui-android --version 10.0.403
+      - name: Restore
+        run: dotnet restore PKForge.sln
+      - name: Test
+        run: |
+          dotnet test tests/PKForge.Domain.Tests/PKForge.Domain.Tests.csproj --no-restore --configuration Release
+          dotnet test tests/PKForge.Engine.Tests/PKForge.Engine.Tests.csproj --no-restore --configuration Release
+      - name: Decode permanent release signing key
+        if: github.ref_type == 'tag'
+        env:
+          PKFORGE_ANDROID_KEYSTORE_BASE64: ${{ secrets.PKFORGE_ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [[ -z "$PKFORGE_ANDROID_KEYSTORE_BASE64" ]]; then
+            echo "Permanent release signing secret is missing."
+            exit 1
+          fi
+          printf '%s' "$PKFORGE_ANDROID_KEYSTORE_BASE64" | base64 --decode > "${RUNNER_TEMP}/pkforge-release.p12"
+      - name: Build Android APK
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/pkforge-release.p12
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.PKFORGE_ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.PKFORGE_ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.PKFORGE_ANDROID_KEY_PASSWORD }}
+        run: |
+          configuration="Debug"
+          # The PR APK is installed by sideloading, not by Visual Studio deployment.
+          # Embed the managed assemblies and use a distinct package so it can coexist with a release install.
+          signing_args=(-p:AndroidKeyStore=false -p:DiagnosticBuild=true -p:AndroidEnableFastDeployment=false -p:EmbedAssembliesIntoApk=true -p:AndroidUseAssemblyStore=true)
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            configuration="Release"
+            signing_args=(
+              -p:AndroidKeyStore=true
+              -p:AndroidSigningKeyStore="$ANDROID_KEYSTORE_PATH"
+              -p:AndroidSigningStorePass="$ANDROID_KEYSTORE_PASSWORD"
+              -p:AndroidSigningKeyAlias="$ANDROID_KEY_ALIAS"
+              -p:AndroidSigningKeyPass="$ANDROID_KEY_PASSWORD"
+            )
+          fi
+          dotnet build src/PKForge.App/PKForge.App.csproj --no-restore \
+            --configuration "$configuration" -f net10.0-android "${signing_args[@]}"
+      - name: Remove the signing key
+        if: always() && github.ref_type == 'tag'
+        run: rm -f "${RUNNER_TEMP}/pkforge-release.p12"
+      - name: Locate APK
+        id: apk
+        run: |
+          apk=$(find src/PKForge.App/bin -name '*-Signed.apk' | head -1)
+          echo "path=$apk" >> "$GITHUB_OUTPUT"
+          echo "name=PKForge-${GITHUB_REF_NAME}.apk" >> "$GITHUB_OUTPUT"
+      - name: Verify permanent release signature
+        if: github.ref_type == 'tag'
+        run: |
+          expected="E2:6F:3F:FF:8A:89:00:D8:5E:D8:EF:72:E1:CA:7F:50:33:D2:A5:57:98:0B:26:19:F1:1D:6D:E2:10:09:BF:D8"
+          actual=$(keytool -printcert -jarfile "${{ steps.apk.outputs.path }}" | tr -d '\r' | grep -m1 'SHA256:')
+          echo "$actual"
+          echo "$actual" | grep -Fq "$expected"
+      - name: Verify Fire HD 10 APK compatibility
+        env:
+          APK_PATH: ${{ steps.apk.outputs.path }}
+        run: python3 scripts/verify-fire-hd10-apk.py "$APK_PATH"
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type != 'tag'
+        with:
+          name: pkforge-apk
+          path: ${{ steps.apk.outputs.path }}
+          retention-days: 3
+      - name: Stage release asset
+        if: github.ref_type == 'tag'
+        run: cp "${{ steps.apk.outputs.path }}" "PKForge-${GITHUB_REF_NAME}.apk"
+      - name: Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk="PKForge-${GITHUB_REF_NAME}.apk"
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$apk" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$apk" --generate-notes
+          fi
