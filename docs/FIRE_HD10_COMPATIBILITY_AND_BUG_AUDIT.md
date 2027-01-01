@@ -252,3 +252,28 @@ Revision `e44078bea15e92a7ff81848e3f55aceb026dc0a4`, Actions run [53150204731](h
 - Artifact ID **18406442272**, ZIP SHA-256 `f40ccc6efc84645c0b378ed6b16ac248b2606c9700d93dd30e2681a3a922997e`.
 
 **The device has not yet confirmed this formatter works on KFSUWI/API 22.** The next physical log must show the Android formatter and date markers and progress beyond `HomePage status strip enter`. The AmazonCMS XML/telemetry errors seen in the supplied excerpt are from system/vendor processes, not the PKForge process, and were not at the final PKForge startup boundary. Offline operation, SAF, backup/restore, performance and disposable-save round-trips remain unverified. PR #1 remains draft and unmerged.
+
+
+## Fire HD 10 API 22: combined startup time and renderer compatibility audit
+
+The 2027-01-01 physical log from diagnostic org.pkforge.app.diag53150204731a1 confirms the native status-clock replacement worked and HomePage constructor/DI resolution completed. The final HomePage Dress CenterShelf returned is not an error marker: the second Dress is expected from OnAppearing -> WakeTouch -> Dress. The source previously lacked markers for the rest of OnAppearing and for the first native render, so the last line alone could not prove a third freeze.
+
+### Time-zone / local-clock paths
+
+The old .NET local-time path remains risky on this Android 5.1/API 22 runtime. The new shared DeviceTime helper uses Android Calendar for the local calendar, Android DateFormat.GetTimeFormat for the system clock, and Android SimpleDateFormat for save-card dates. It caches clock text for five seconds and the season month for the process lifetime. Android failures are caught and fall back to safe display values/UTC rather than blocking a decorative element.
+
+The helper is now used by the Home status clock, seasonal background selection, the handheld stage clock, save-card date labels and achievement local-day tracking. SavePickerViewModel uses monotonic elapsed ticks for its two-minute stuck-operation detection; this must not depend on wall-clock changes. File/log diagnostic timestamps and folder-sync completion timestamps are UTC.
+
+### Skia PNG decoder paths
+
+The Fire HD 10/API 22 has already stalled in Skia's PNG decoder on both a stream and an in-memory byte array. The optional seasonal background renderer (DsKit.ThemeArt) and Poképark egg loader had not been covered by the original key-art fallback. They now skip Skia PNG decoding on API 21–22 and use the existing procedural/text fallback paths. API 23+ keeps the normal art path. Do not re-enable Skia PNG decoding for optional theme/egg art on API 21–22 without physical evidence.
+
+### First-frame work
+
+HomePage now yields its first frame before starting optional music/autostart, crash-report prompts, Setup Wizard attachment, gamepad sound/routing and secondary-display startup. Optional sprite add-on checking starts on a worker thread. The save scan still begins at launch, but the busy timer no longer asks .NET to resolve local time.
+
+One-time paint markers identify whether the first background, Home stage or Setup Wizard paint returned. OnAppearing markers bracket folder watcher setup, achievements, touch layout, scan launch, setup attachment, gamepad routing and secondary display. These are diagnostics, not proof of device runtime success.
+
+### Acceptance
+
+The next current-head CI run must pass Domain/Engine tests, Android Debug build and the Fire HD 10 APK verifier before installing a diagnostic. Physical acceptance still requires a visible responsive Home screen, then separate offline, SAF, backup/restore, memory/performance and disposable GBA/DS save round-trip checks. Never use the only save for a destructive test.

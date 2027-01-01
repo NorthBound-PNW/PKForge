@@ -70,16 +70,26 @@ internal sealed partial class SetupWizard : ISystemBackHandler, IPadSounds
     /// <returns>Whether it stands before Home.</returns>
     public static bool Meet(HomePage home)
     {
-        if (!Wanted) return false;
+        App.Trace("SetupWizard.Meet enter");
+        if (!Wanted)
+        {
+            App.Trace("SetupWizard.Meet skipped: not wanted");
+            return false;
+        }
         var first = Current is null;
+        App.Trace("SetupWizard constructor enter");
         var setup = Current ??= new(home);
+        App.Trace("SetupWizard constructor done");
         setup._home = home;
         try
         {
+            App.Trace("SetupWizard.Attach enter");
             setup.Attach();
+            App.Trace("SetupWizard.Attach done");
             home.HoldPlaces(true);
             home.StageChanged = setup.PiecesChanged;
             setup._router?.Push(setup);
+            App.Trace("SetupWizard router push done");
         }
         catch (Exception error) when (error is InvalidOperationException or Java.Lang.Exception)
         {
@@ -88,7 +98,12 @@ internal sealed partial class SetupWizard : ISystemBackHandler, IPadSounds
             setup.Finish(seen: false);
             return false;
         }
-        if (first) _ = setup.RunAsync();
+        if (first)
+        {
+            App.Trace("SetupWizard.RunAsync queued");
+            _ = setup.RunAsync();
+        }
+        App.Trace("SetupWizard.Meet done");
         return true;
     }
 
@@ -101,7 +116,9 @@ internal sealed partial class SetupWizard : ISystemBackHandler, IPadSounds
 
     private void Attach()
     {
+        App.Trace("SetupWizard.Attach activity lookup enter");
         var activity = Platform.CurrentActivity ?? throw new InvalidOperationException("No activity to show the setup in.");
+        App.Trace("SetupWizard.Attach activity lookup done");
         if (activity.Window?.DecorView is not ViewGroup window) throw new InvalidOperationException("The window has no view.");
         // Android may have made the activity again: its window is another one.
         if (_view is not null && ReferenceEquals(_view.Parent, window)) { _view.BringToFront(); return; }
@@ -112,9 +129,14 @@ internal sealed partial class SetupWizard : ISystemBackHandler, IPadSounds
         _canvas.Touch += TouchGuard.Wrap("SetupWizard.OnTouch", OnTouch);
         _pacer = new FramePacer(new FrameInvalidator(_canvas));
         _finger = new FingerTracker(_pacer.Kick);
+        App.Trace("SetupWizard.Attach ToPlatform enter");
         _view = _canvas.ToPlatform(new MauiContext(services, activity));
+        App.Trace("SetupWizard.Attach ToPlatform done");
+        App.Trace("SetupWizard.Attach AddView enter");
         window.AddView(_view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        App.Trace("SetupWizard.Attach AddView done");
         _pacer.Kick();
+        App.Trace("SetupWizard.Attach first frame kicked");
     }
 
     private void Detach()

@@ -90,11 +90,7 @@ public sealed partial class SaveCard(IReadOnlyList<DetectedSave> saves) : Observ
 public static class SaveDescriptions
 {
     /// <summary>"Nov 12", with the year when it isn't this one.</summary>
-    private static string Day(DateTimeOffset moment)
-    {
-        var local = moment.ToLocalTime();
-        return local.ToString(local.Year == DateTimeOffset.Now.Year ? "MMM d" : "MMM d, yyyy");
-    }
+    private static string Day(DateTimeOffset moment) => DeviceTime.FormatLocalDate(moment);
 
     public static string Detail(DetectedSave save)
     {
@@ -229,12 +225,12 @@ public partial class SavePickerViewModel : ObservableObject
     [ObservableProperty] private string _status = "Link an emulator's storage to begin.";
     [ObservableProperty] private bool _isBusy;
 
-    private DateTimeOffset _busySince;
+    private long _busySinceTick;
     private string _busyWith = "";
 
     partial void OnIsBusyChanged(bool value)
     {
-        if (value) _busySince = DateTimeOffset.Now;
+        if (value) _busySinceTick = Environment.TickCount64;
     }
 
     /// <summary>What is running while <see cref="IsBusy"/>, for "still busy" messages.</summary>
@@ -254,8 +250,8 @@ public partial class SavePickerViewModel : ObservableObject
     /// </summary>
     public bool ReleaseIfStuck()
     {
-        if (!IsBusy || DateTimeOffset.Now - _busySince < StuckAfter) return false;
-        _scanDiagnostics.Add($"RELEASED a busy state left by {_busyWith} since {_busySince:O}");
+        if (!IsBusy || Environment.TickCount64 - _busySinceTick < (long)StuckAfter.TotalMilliseconds) return false;
+        _scanDiagnostics.Add($"RELEASED a busy state left by {_busyWith} after {StuckAfter}");
         IsBusy = false;
         return true;
     }
@@ -345,7 +341,7 @@ public partial class SavePickerViewModel : ObservableObject
             _rejectedCandidates.Clear();
             _savesPerRoot.Clear();
             _scanDiagnostics.Clear();
-            _scanDiagnostics.Add($"PKForge scan report · {DateTimeOffset.Now:O}");
+            _scanDiagnostics.Add($"PKForge scan report · {DateTimeOffset.UtcNow:O}");
             _scanDiagnostics.Add($"Linked roots: {roots.Count}");
             // Off the screen's thread from one folder to the next: the tiles of the last shelf are being made on it.
             var told = new Progress<string>(text =>

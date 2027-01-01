@@ -20,6 +20,7 @@ public sealed partial class HomePage
     private bool _placesHeld;
     // Where the pad's page stood when it was last laid out: a Home that takes another's place has the same places.
     private static (SKRect Shelf, SKRect Header, SKRect[] Cards, SKRect[] Tops, SKSizeI Size) _measured;
+    private static int _stageGroundFirstPaintLogged, _stageTopFirstPaintLogged;
 
     /// <summary>The page's own windows open over this.</summary>
     internal Grid SetupHost => _hostGrid;
@@ -113,17 +114,29 @@ public sealed partial class HomePage
 
     internal void StageGround(SKCanvas c, SKImageInfo info)
     {
+        var trace = System.Threading.Interlocked.Exchange(ref _stageGroundFirstPaintLogged, 1) == 0;
+        if (trace) App.Trace("HomePage.StageGround first paint enter");
         if (TouchMode.On)
         {
             OnStage(c, info, a => a.Ground());
+            if (trace) App.Trace("HomePage.StageGround first paint done (touch)");
             return;
         }
         var body = new SKRect(0, 53.5f * Density, info.Width, info.Height);
         PksmPaint.LogoGrid(c, new SKRect(0, 0, info.Width, info.Height));
-        if (DsChrome.ThemeArt(ColorTheme.Current.BackdropIn(DateTime.Now.Month)) is { } art)
+        if (trace) App.Trace("HomePage.StageGround local month enter");
+        var month = DsChrome.BackdropMonth();
+        if (trace) App.Trace($"HomePage.StageGround local month done: {month}");
+        var theme = ColorTheme.Current;
+        var backdrop = theme.BackdropIn(month);
+        if (trace) App.Trace($"HomePage.StageGround ThemeArt enter: {backdrop ?? "(none)"}");
+        var art = DsChrome.ThemeArt(backdrop);
+        if (trace) App.Trace("HomePage.StageGround ThemeArt done");
+        if (art is not null)
             // The page's own body ends where its key bar begins.
-            PksmPaint.Backdrop(c, body with { Bottom = info.Height - 41 * Density }, art, ColorTheme.Current.Sky);
+            PksmPaint.Backdrop(c, body with { Bottom = info.Height - 41 * Density }, art, theme.Sky);
         else PaintGridFrom(c, body);
+        if (trace) App.Trace("HomePage.StageGround first paint done");
     }
 
     // The page's grid counts from its body's corner.
@@ -155,9 +168,12 @@ public sealed partial class HomePage
 
     internal void StageTop(SKCanvas c, SKImageInfo info)
     {
+        var trace = System.Threading.Interlocked.Exchange(ref _stageTopFirstPaintLogged, 1) == 0;
+        if (trace) App.Trace("HomePage.StageTop first paint enter");
         if (TouchMode.On)
         {
             OnStage(c, info, PaintTop);
+            if (trace) App.Trace("HomePage.StageTop first paint done (touch)");
             return;
         }
         var d = Density;
@@ -170,7 +186,10 @@ public sealed partial class HomePage
         Word(c, "PKForge", w / 2, 14.5f, 16, UiTokens.OnVoidBright, SKTextAlign.Center);
         Fill(new(0, 28, w, 53.5f), UiTokens.Paper);
         Word(c, "PKForge", 12, 41, 14, UiTokens.Ink0);
-        Word(c, StatusClock.Format(DateTime.Now), w - 12 - 26 - 12, 41, (float)UiTokens.TextBody, UiTokens.Ink0, SKTextAlign.Right);
+        if (trace) App.Trace("HomePage.StageTop native clock enter");
+        var clock = DeviceTime.ClockText;
+        if (trace) App.Trace($"HomePage.StageTop native clock done: {clock}");
+        Word(c, clock, w - 12 - 26 - 12, 41, (float)UiTokens.TextBody, UiTokens.Ink0, SKTextAlign.Right);
         c.Translate(w - 38, 34.5f);
         BatteryGauge.PaintNow(c);
         c.Translate(38 - w, -34.5f);
@@ -197,6 +216,7 @@ public sealed partial class HomePage
             Word(c, "Restore points", Tab(at.Tops[4]).MidX, y, label, UiTokens.Ink0, SKTextAlign.Center);
         }
         c.Restore();
+        if (trace) App.Trace("HomePage.StageTop first paint done");
 
         SKRect Dp(SKRect r) => new(r.Left / d, r.Top / d, r.Right / d, r.Bottom / d);
         void Fill(SKRect r, Color color)

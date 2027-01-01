@@ -11,6 +11,7 @@ namespace PKForge.App;
 
 public static class MauiProgram
 {
+    private static int _eggPngFallbackLogged;
     public static MauiApp CreateMauiApp()
     {
         // First thing: every crash from here on leaves a report the player can share.
@@ -27,6 +28,15 @@ public static class MauiProgram
         // The artist's egg frames, read from the package the first time a painter asks for one.
         PKForge.Chrome.EggSprite.Load = frame =>
         {
+#if ANDROID
+            // Egg art is decorative. Do not enter the Skia PNG decoder on Android API 21-22.
+            if (!OperatingSystem.IsAndroidVersionAtLeast(23))
+            {
+                if (System.Threading.Interlocked.Exchange(ref _eggPngFallbackLogged, 1) == 0)
+                    App.Trace("EggSprite.Load: Skia PNG decoding disabled on Android API below 23");
+                return null;
+            }
+#endif
             try
             {
                 using var stream = FileSystem.OpenAppPackageFileAsync($"ui/egg/egg-{frame}.png").GetAwaiter().GetResult();

@@ -442,3 +442,24 @@ Implementation commit: `e44078bea15e92a7ff81848e3f55aceb026dc0a4`. GitHub Action
 - Diagnostic launcher label: `PKForge Diagnostics 53150204731`.
 
 **Physical acceptance is pending.** The next tablet replacement is one-at-a-time: uninstall only the previous diagnostic package `org.pkforge.app.diag53148390026a1`, then install `org.pkforge.app.diag53150204731a1`. Keep original `org.pkforge.app`, RetroArch and every save untouched. The next trace should show `StatusClock Android GetTimeFormat enter/done`, `StatusClock Android Date enter/done`, `StatusClock Android formatter Format done`, and later `HomePage status strip done`. Continue to separate physical acceptance of offline use, SAF, backup/restore, memory/performance and disposable GBA/DS save round-trips. PR #1 remains draft and unmerged.
+
+
+## 2027-01-01 Fire HD 10: consolidated API 22 clock, renderer and first-frame audit
+
+The latest physical trace from diagnostic org.pkforge.app.diag53150204731a1 confirms the status-strip issue is corrected:
+- Android DateFormat.GetTimeFormat completed.
+- Java.Util.Date construction and Android formatting completed.
+- HomePage status strip done, HomePage root built, content assignment, Dress, constructor return and HomePage DI resolution all completed.
+
+The trace then reached the second HomePage Dress pass and stopped reporting App.Trace markers. That second pass is expected: OnAppearing calls WakeTouch, which calls Dress again. It did not prove a third exception. Source review of the next startup/rendering operations identified a broader set of legacy Android risks, now addressed together rather than through a sequence of one-line diagnostic APKs.
+
+Combined source changes:
+- Introduced DeviceTime for Android-local time, month and date formatting through native java.util.Calendar, Android.Text.Format.DateFormat and java.text.SimpleDateFormat. The clock text is cached briefly for canvas rendering.
+- Replaced the remaining local .NET time calls in DsKit.GridBackground, HomePage.StageGround and HomePage.StageTop.
+- SavePickerViewModel now formats save-card dates with Android's local formatter and uses a monotonic Environment.TickCount64 value for its stuck-operation timer. Diagnostic timestamps use UTC.
+- AchievementService obtains local calendar date/time from DeviceTime and uses UTC for elapsed instants; folder-sync and AppLog timestamps use UTC rather than repeatedly resolving .NET local time.
+- On Android API 21–22, optional theme PNG and Poképark egg PNG decoding now falls back instead of entering the Skia decoder known to stall on this tablet. Existing vector/text key-art fallback remains in place. API 23+ keeps the existing art decode path.
+- Added one-time first-paint markers around the background, Home stage and Setup Wizard renderer, plus ordered OnAppearing, setup attachment, scan, gamepad and first-frame markers.
+- Optional music autostart, crash prompt, setup overlay, gamepad registration and secondary-display startup are queued after the Home page yields its first frame. The optional add-on fetch starts off the UI thread. The local save scan remains scheduled at launch.
+
+This is a combined compatibility pass, not a claim that every API 22 issue is now resolved. The next current-head CI run must pass all tests, Android build and APK verifier before the new artifact is approved. The tablet must then confirm a visible Home/setup screen. Keep original org.pkforge.app, RetroArch and every save untouched; retain one diagnostic package at a time. PR #1 remains draft and unmerged.

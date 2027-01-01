@@ -1,3 +1,4 @@
+using PKForge.App.Services;
 using PKForge.App.Theme;
 using PKForge.Chrome;
 using SkiaSharp;
@@ -187,59 +188,11 @@ public sealed class StatusClock : Label
     private void Refresh()
     {
         App.Trace("StatusClock Format enter");
-#if ANDROID
-        string text;
-        try
-        {
-            // Avoid DateTime.Now on legacy Android: resolving .NET local-time/time-zone data
-            // can block startup on older devices. Android's own formatter uses the device's
-            // locale, time zone and 12/24-hour preference (available since API 3).
-            App.Trace("StatusClock Android GetTimeFormat enter");
-            using var formatter = Android.Text.Format.DateFormat.GetTimeFormat(Android.App.Application.Context)
-                ?? throw new InvalidOperationException("Android did not provide a time formatter.");
-            App.Trace("StatusClock Android GetTimeFormat done");
-            App.Trace("StatusClock Android Date enter");
-            using var now = new Java.Util.Date();
-            App.Trace("StatusClock Android Date done");
-            text = formatter.Format(now);
-            App.Trace("StatusClock Android formatter Format done");
-        }
-        catch (Exception error)
-        {
-            App.Trace($"StatusClock Android format failed: {error.GetType().Name}");
-            text = "--:--";
-        }
-#else
-        App.Trace("StatusClock DateTime.Now enter");
-        var now = DateTime.Now;
-        App.Trace("StatusClock DateTime.Now done");
-        var text = Format(now);
-#endif
+        var text = DeviceTime.ClockText;
         App.Trace("StatusClock Format done");
         if (Text != text) Text = text;
     }
 
-    /// <summary>A time of day as the phone shows it, 12 or 24 hours.</summary>
-    internal static string Format(DateTime at) =>
-        at.ToString(TwentyFourHours() ? "HH:mm" : "h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
-
-    private static bool TwentyFourHours()
-    {
-#if ANDROID
-        try
-        {
-            App.Trace("StatusClock Android Is24HourFormat enter");
-            var value = Android.Text.Format.DateFormat.Is24HourFormat(Android.App.Application.Context);
-            App.Trace($"StatusClock Android Is24HourFormat done: {value}");
-            return value;
-        }
-        catch (Java.Lang.Exception error)
-        {
-            App.Trace($"StatusClock Android Is24HourFormat failed: {error.GetType().Name}");
-        }
-#endif
-        return !System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern.Contains('t');
-    }
 }
 
 /// <summary>The ▶ (or ◀) at a shelf's edge while more of it waits that way.</summary>
@@ -462,33 +415,64 @@ public static class DsChrome
         var view = new SKCanvasView { InputTransparent = true };
         view.PaintSurface += PaintGuard.WrapWhole("DsKit view", (_, a) =>
         {
+            var trace = System.Threading.Interlocked.Exchange(ref _gridBackgroundPaintLogged, 1) == 0;
+            if (trace) App.Trace("DsKit.GridBackground first paint enter");
             // Only a ground: it goes on beside a phone's camera by itself.
             ScreenEdge.Reach(view);
             var c = a.Surface.Canvas;
             var page = new SKRect(0, 0, a.Info.Width, a.Info.Height);
-            if (scene && ThemeArt(ColorTheme.Current.BackdropIn(BackdropMonth())) is { } art) PksmPaint.Backdrop(c, page, art, ColorTheme.Current.Sky);
+            if (trace) App.Trace("DsKit.GridBackground backdrop month enter");
+            var month = BackdropMonth();
+            if (trace) App.Trace($"DsKit.GridBackground backdrop month done: {month}");
+            var artName = scene ? ColorTheme.Current.BackdropIn(month) : null;
+            if (trace) App.Trace($"DsKit.GridBackground theme art lookup enter: {artName ?? "(none)"}");
+            var art = ThemeArt(artName);
+            if (trace) App.Trace("DsKit.GridBackground theme art lookup done");
+            if (art is not null) PksmPaint.Backdrop(c, page, art, ColorTheme.Current.Sky);
             else PksmPaint.LogoGrid(c, page);
+            if (trace) App.Trace("DsKit.GridBackground first paint done");
         });
         return view;
     }
 
     /// <summary>The month a seasonal backdrop is painted for: the device's.</summary>
-    private static int BackdropMonth() => DateTime.Now.Month;
+    internal static int BackdropMonth() => DeviceTime.LocalMonth;
 
     private static readonly Dictionary<string, SKImage?> ThemeArtCache = new();
+    private static int _themeArtFallbackLogged;
+    private static int _gridBackgroundPaintLogged;
 
     /// <summary>A color scheme's pixel art (ui/theme/{name}.png), loaded once; null for no name.</summary>
     public static SKImage? ThemeArt(string? name)
     {
         if (name is null) return null;
+#if ANDROID
+        // The Fire HD 10 / API 22 can stall indefinitely in Skia's PNG decoder, even when the
+        // packaged image is valid. Seasonal art is optional; use the procedural grid instead.
+        if (!OperatingSystem.IsAndroidVersionAtLeast(23))
+        {
+            if (System.Threading.Interlocked.Exchange(ref _themeArtFallbackLogged, 1) == 0)
+                App.Trace("DsKit.ThemeArt: Skia PNG decoding disabled on Android API below 23; using grid fallback");
+            ThemeArtCache[name] = null;
+            return null;
+        }
+#endif
         if (ThemeArtCache.TryGetValue(name, out var image)) return image;
         try
         {
+            App.Trace($"DsKit.ThemeArt {name}: package open enter");
             using var stream = FileSystem.OpenAppPackageFileAsync($"ui/theme/{name}.png").GetAwaiter().GetResult();
+            App.Trace($"DsKit.ThemeArt {name}: package open done");
+            App.Trace($"DsKit.ThemeArt {name}: Skia decode enter");
             using var bitmap = SKBitmap.Decode(stream);
+            App.Trace($"DsKit.ThemeArt {name}: Skia decode done ({bitmap?.Width ?? 0}x{bitmap?.Height ?? 0})");
             image = bitmap is null ? null : SKImage.FromBitmap(bitmap);
         }
-        catch (Exception error) when (error is IOException or FileNotFoundException) { image = null; }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            App.Trace($"DsKit.ThemeArt {name}: optional art unavailable ({error.GetType().Name})");
+            image = null;
+        }
         ThemeArtCache[name] = image;
         return image;
     }

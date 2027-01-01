@@ -320,3 +320,39 @@ If the Android formatter throws, the optional time label should show `--:--` and
 AmazonCMS XML and Amazon telemetry messages can appear from other system processes; filter the PKForgeBoot/StatusClock lines to identify the app's own startup boundary.
 
 Automated CI does not establish physical runtime success. After the tablet reaches usable Home, offline use, SAF, backup/restore, memory/performance and disposable GBA/DS save round-trips remain separate acceptance tests. Never run destructive edits against the only save.
+
+
+## 15. Consolidated API 22 startup and first-frame audit — 2027-01-01
+
+The previous log from org.pkforge.app.diag53150204731a1 showed:
+- StatusClock Android GetTimeFormat done
+- StatusClock Android Date done
+- StatusClock Android formatter Format done
+- HomePage status strip done
+- HomePage root built
+- HomePage constructor returned
+- HomePage resolved
+
+The final second HomePage Dress pass is the expected OnAppearing -> WakeTouch -> Dress path, not evidence of another exception.
+
+The new combined source revision covers:
+1. Native Android local date/time for rendering and save-card labels; no .NET local-time lookup in the covered initial render/shelf paths.
+2. Monotonic busy-time tracking in SavePickerViewModel.
+3. UTC timestamps for AppLog and PKForge folder-sync reports.
+4. API 21–22 fallback for optional DsKit.ThemeArt and Poképark egg PNGs, matching the already-established vector key-art fallback. API 21–22 must not enter Skia's PNG decoder for these decorative assets.
+5. First-frame deferral for optional music autostart, crash prompt, Setup Wizard overlay, gamepad routing and secondary-display work; optional sprite add-on checking starts on a worker.
+6. New one-time traces for first background paint, Home stage paint, Setup Wizard first paint and ordered HomePage.OnAppearing operations.
+
+### Capture the next current-head diagnostic
+
+Only replace the diagnostic package that is actually installed. Do not uninstall the original org.pkforge.app, RetroArch, or clear app data. The latest current-head package ID and the exact prior diagnostic to uninstall will be recorded after CI finishes and the APK verifier passes.
+
+The next log should include these filters:
+
+~~~bat
+adb logcat -d -v time | findstr /i "PKForgeBoot HomePage DsKit.GridBackground DsKit.ThemeArt DeviceTime StatusClock SetupWizard TouchMode BatteryGauge AndroidRuntime FATAL EXCEPTION"
+~~~
+
+Important expected markers include HomePage OnAppearing done, HomePage deferred ... done, DsKit.GridBackground first paint done, and, when the Setup Wizard is due, SetupWizard first PaintSurface done. If a marker has an enter without its matching done, preserve that boundary. A successful CI build is not physical API 22 acceptance.
+
+After a usable Home screen is confirmed, continue with offline operation, SAF folder/file access, backup/restore, memory/performance, and disposable RetroArch GBA/DS save round-trips. Never test writes on the only original save.

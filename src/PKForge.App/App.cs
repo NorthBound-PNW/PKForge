@@ -21,7 +21,7 @@ public sealed class App : Application
     protected override void OnStart()
     {
         base.OnStart();
-        Music?.MaybeAutostart();
+        // Optional music autostart is queued by HomePage after its first frame.
         // A window made anew while the app lived on starts here, without a resume.
         Music?.ResumeFromBackground();
         Services.GameSound.ResumeFromBackground();

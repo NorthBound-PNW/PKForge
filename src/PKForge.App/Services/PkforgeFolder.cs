@@ -157,7 +157,7 @@ public sealed class PkforgeFolder
                     var bank = _services.GetRequiredService<IBankService>();
                     var first = !File.Exists(StatePath);
                     var before = first ? null : bank.GetAll().Select(e => e.Id).ToHashSet();
-                    var (result, state) = await FolderMirrorSync.SyncAsync(access, folder.TreeId, Sources(), MirrorState.Load(StatePath), DateTimeOffset.Now).ConfigureAwait(false);
+                    var (result, state) = await FolderMirrorSync.SyncAsync(access, folder.TreeId, Sources(), MirrorState.Load(StatePath), DateTimeOffset.UtcNow).ConfigureAwait(false);
                     state.Save(StatePath);
                     if (before is not null) HomeNews.BankArrived(bank.GetAll().Select(e => e.Id).Where(id => !before.Contains(id)));
                     report = result;
@@ -168,7 +168,7 @@ public sealed class PkforgeFolder
                 {
                     // A revoked grant, a provider error: the private data is untouched, the next sync retries.
                     AppLog.Error("folder", "Syncing the PKForge folder failed", error);
-                    report = new MirrorReport(DateTimeOffset.Now, 0, 0, 0, 0, [], [], error.Message);
+                    report = new MirrorReport(DateTimeOffset.UtcNow, 0, 0, 0, 0, [], [], error.Message);
                     notReady = error is MirrorNotReadyException;
                 }
                 var stored = new Stored(report.FinishedUtc, report.Pushed, report.Pulled, report.DeletedRemote + report.MovedToRecentlyRemoved,
