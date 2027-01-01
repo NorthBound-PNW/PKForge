@@ -66,7 +66,7 @@ jobs:
           # update) an APK signed by a previous runner. This avoids uninstalling or touching app data.
           diagnostic_id="org.pkforge.app.diag${GITHUB_RUN_ID}a${GITHUB_RUN_ATTEMPT}"
           echo "Diagnostic package ID: $diagnostic_id"
-          signing_args=(-p:ApplicationId="$diagnostic_id" -p:AndroidKeyStore=false -p:DiagnosticBuild=true -p:AndroidEnableFastDeployment=false -p:EmbedAssembliesIntoApk=true -p:AndroidUseAssemblyStore=true)
+          signing_args=(-p:ApplicationId="$diagnostic_id" -p:ApplicationTitle="PKForge Diagnostics ${GITHUB_RUN_ID}" -p:AndroidKeyStore=false -p:DiagnosticBuild=true -p:AndroidEnableFastDeployment=false -p:EmbedAssembliesIntoApk=true -p:AndroidUseAssemblyStore=true)
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
             configuration="Release"
             signing_args=(
