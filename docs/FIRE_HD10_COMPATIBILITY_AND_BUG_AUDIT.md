@@ -207,3 +207,26 @@ Run [53144049077](https://github.com/NorthBound-PNW/PKForge/actions/runs/5314404
 The physical device's two distinct Skia decode stalls are addressed by bypassing decorative PNG decoding on API 21–22. The text and vector fallbacks are included in the APK, but **startup is not yet physically confirmed**. The next test should expect the one-time API 21–22 fallback marker, `Kit.GlyphKey -: KeysOf done (0 images)`, and then HomePage startup progress. The runbook was updated accordingly.
 
 No changes have been made to original app data, RetroArch, or saves. Offline operation, SAF, backup/restore, memory/performance, and disposable-save round-trips remain unverified.
+
+
+## 2027-01-01 Status-strip stall narrowed and diagnostic trace added
+
+The latest physical trace from `org.pkforge.app.diag53144049077a1` passes the API 22 key-art fallback and nearly all of HomePage construction. Its final marker is `HomePage status strip enter`, before `HomePage status strip done`. This confirms the prior Skia PNG decoder stall has been bypassed; the current hang is later in startup.
+
+The next diagnostic revision adds entry/exit markers around status-strip layout construction, the battery gauge's Android `ACTION_BATTERY_CHANGED` receiver call and result reads, and the status clock's Android 12/24-hour preference lookup. The next device log must retain these markers so the last completed operation identifies the remaining stall; no particular native call is yet confirmed as the cause.
+
+### AutoMod test infrastructure correction
+
+The same CI investigation found a source-built plugin-version issue:
+- Repair/legalize calls now initialize the common AutoMod process configuration before invoking plugin methods.
+- The wrapper AutoMod project imports the pinned `PKHeX-Plugins/Directory.Build.props` so its assembly version is aligned with the plugin's source version 26.10.19, while the pinned Core is 26.10.18.
+- AutoMod development mode remains off, avoiding its additional comparison against the latest upstream release; the normal pinned Core/plugin version guard remains active.
+
+Revision `1ce0299689dec9344c498154644ece3ac5b9c698`, Actions run [53148390026](https://github.com/NorthBound-PNW/PKForge/actions/runs/53148390026), passed:
+- Domain: **2,688 passed, 0 failed, 0 skipped**.
+- Engine: **3,112 passed, 0 failed, 0 skipped**.
+- Android Debug build: **0 warnings, 0 errors**.
+- Fire HD 10 APK verifier: **passed**, package `org.pkforge.app.diag53148390026a1`, minSdk 21, targetSdk 36; ARM ABI/native payload and per-ABI managed assembly-store checks passed.
+- Artifact ID **18405761663**; ZIP SHA-256 `5ec0b8c5b43ae0e9c000fd0e0daa7e98939f5ccd4b221002688c4c964bf6320f`.
+
+**This establishes automated package compatibility checks, not physical runtime acceptance.** The tablet has not yet confirmed that the new diagnostic passes the status strip or reaches usable Home. Offline operation, SAF, backup/restore, memory/performance and disposable save round-trips remain unverified. Keep PR #1 draft/unmerged.
