@@ -17,25 +17,32 @@ public sealed class AndroidFolderPicker : Java.Lang.Object, IFolderPicker
             throw new InvalidOperationException("A folder picker is already open.");
 
         var activity = Platform.CurrentActivity ?? throw new InvalidOperationException("PKForge has to be on screen to pick a folder.");
-        _pending = new TaskCompletionSource<PickedFolder?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = new TaskCompletionSource<PickedFolder?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pending = pending;
         _cancellationRegistration = cancellationToken.Register(() =>
         {
-            var pending = _pending;
-            _pending = null;
-            pending?.TrySetCanceled(cancellationToken);
+            if (ReferenceEquals(_pending, pending)) _pending = null;
+            pending.TrySetCanceled(cancellationToken);
         });
+        // CancellationToken.Register invokes its callback synchronously for an already-canceled token.
+        // Do not launch a native picker, or read the cleared shared field, in that case.
+        if (pending.Task.IsCanceled)
+        {
+            _cancellationRegistration.Dispose();
+            return new ValueTask<PickedFolder?>(pending.Task);
+        }
         var intent = new Intent(Intent.ActionOpenDocumentTree);
         intent.AddFlags(ActivityFlags.GrantReadUriPermission | ActivityFlags.GrantWriteUriPermission | ActivityFlags.GrantPersistableUriPermission);
         try { activity.StartActivityForResult(intent, RequestCode); }
         catch (Exception error)
         {
             // Nothing will answer: left waiting, it would refuse every later pick.
-            _pending = null;
+            if (ReferenceEquals(_pending, pending)) _pending = null;
             _cancellationRegistration.Dispose();
             if (error is ActivityNotFoundException or Java.Lang.SecurityException) throw new NoPickerException(error);
             throw;
         }
-        return new ValueTask<PickedFolder?>(_pending.Task);
+        return new ValueTask<PickedFolder?>(pending.Task);
     }
 
     public bool HandleActivityResult(int requestCode, Result resultCode, Intent? data)
