@@ -22,3 +22,9 @@ undefined
 - Added low-memory trimming and generation fencing to BankBoxArt wallpapers and the ChipItems item-art cache. Old workers cannot repopulate a cache after trim; never-published bitmap/image results are explicitly disposed and pending views are notified.
 - Corrected ChipItems bitmap ownership: the source is transferred to GiftArt.Small (which may return it or replace it); the resulting SKImage is created and the final SKBitmap disposed immediately.
 - Added BoxOverview subset-cache clearing because its static dictionary keys included the source SKBitmap, keeping the large Showdown icon sheet alive after SpriteService had dropped it.
+
+
+## 2027-01-01 follow-up: DialPictures/EvolutionPictures concurrency
+
+- Fixed data races in DialPictures: its UI readers and Task-run loader previously accessed Made/Loading concurrently without synchronization. Added a shared lock, callback fan-out, main-thread notification and a low-memory generation fence.
+- Fixed EvolutionPictures' lost-waiter issue: it formerly stored only a HashSet of loading item IDs, silently dropping redraw callbacks from any second consumer. Loading is now a callback list per item; trim clears the image cache, wakes pending consumers, and stale pre-trim images are disposed rather than cached.

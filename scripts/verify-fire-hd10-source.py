@@ -260,7 +260,24 @@ for marker in ("ArtMemory.OnTrim(Made, TrimMemory)", "generation == _generation"
 if "ArtMemory.OnTrim(Icons" not in box_overview or "lock (Icons) Icons.Clear();" not in box_overview:
     problems.append("BoxOverview.cs: per-cell icon subsets retain the Showdown sheet across memory trim")
 
+
+# DialPictures and EvolutionPictures are shared, async-loaded image caches. Completions must
+# mutate under a gate, fan out all waiters and discard results started before memory trim.
+dial_pictures = (ROOT / "src" / "PKForge.App" / "Views" / "DialKit.cs").read_text(encoding="utf-8")
+for marker in ("static DialPictures() => ArtMemory.OnTrim(Made, TrimMemory)", "lock (Gate)",
+               "generation == _generation", "if (!accepted) made?.Dispose();",
+               "MainThread.BeginInvokeOnMainThread"):
+    if marker not in dial_pictures:
+        problems.append(f"DialPictures: missing thread/cache safeguard: {marker}")
+
+evolution_pictures = (ROOT / "src" / "PKForge.App" / "Views" / "EvolutionPictures.cs").read_text(encoding="utf-8")
+for marker in ("static EvolutionPictures() => ArtMemory.OnTrim(Made, TrimMemory)",
+               "Dictionary<int, List<Action>> Loading", "waiters.Contains(ready)",
+               "generation == _generation", "if (!accepted) made?.Image.Dispose();"):
+    if marker not in evolution_pictures:
+        problems.append(f"EvolutionPictures: missing waiter or trim safeguard: {marker}")
+
 if problems:
     print("\n".join(problems))
     sys.exit(1)
-print("Fire HD 10 source guard passed: image decoding, startup lifecycle, picker ownership, async art, generation-fenced caches, ARMv7 and API 22.")
+print("Fire HD 10 source guard passed: decoder, startup/lifecycle, picker ownership, async assets, native cache ownership, ARMv7 and API 22.")

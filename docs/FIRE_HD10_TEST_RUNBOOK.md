@@ -11,3 +11,6 @@ undefined
 
 - Trigger Android memory trim while loading a wallpaper and a ChipItems picture. Confirm stale completions are discarded, pending views re-request the assets, and temporary decoded bitmaps do not accumulate.
 - Trigger memory trim after Showdown icon cells have been cut by BoxOverview. Confirm the subset map is cleared so the icon sheet can be released and reloaded on demand.
+
+
+- Open two UI surfaces that request the same not-yet-loaded DialPictures and EvolutionPictures asset. Both must redraw after the single shared load completes. Trigger memory trim during those loads; stale images must be disposed and callers must retry against the new generation.

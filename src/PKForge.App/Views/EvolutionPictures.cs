@@ -9,7 +9,24 @@ namespace PKForge.App.Views;
 internal static class EvolutionPictures
 {
     private static readonly Dictionary<int, (SKImage Image, SKRectI Drawn)?> Made = [];
-    private static readonly HashSet<int> Loading = [], Missing = [];
+    private static readonly Dictionary<int, List<Action>> Loading = [];
+    private static readonly HashSet<int> Missing = [];
+    private static int _generation;
+
+    static EvolutionPictures() => ArtMemory.OnTrim(Made, TrimMemory);
+
+    private static void TrimMemory()
+    {
+        Action[] waiters;
+        lock (Loading)
+        {
+            _generation++;
+            Made.Clear();
+            waiters = [.. Loading.Values.SelectMany(values => values).Distinct()];
+            Loading.Clear();
+        }
+        foreach (var waiter in waiters) MainThread.BeginInvokeOnMainThread(waiter);
+    }
 
     /// <summary>Nothing has a picture of it.</summary>
     public static bool None(int item, string name)
@@ -21,21 +38,46 @@ internal static class EvolutionPictures
     public static (SKImage Image, SKRectI Drawn)? Of(int item, string name, Action ready)
     {
         if (item <= 0) return null;
+        int generation;
         lock (Loading)
         {
             if (Made.TryGetValue(item, out var known)) return known;
             if (Missing.Contains(item)) return ChipItems.Of(name, ready);
-            if (!Loading.Add(item)) return null;
+            if (Loading.TryGetValue(item, out var waiters))
+            {
+                if (!waiters.Contains(ready)) waiters.Add(ready);
+                return null;
+            }
+            Loading[item] = [ready];
+            generation = _generation;
         }
         _ = Task.Run(async () =>
         {
-            var made = await ReadAsync($"evolution/bitem_{item}.png").ConfigureAwait(false) ?? await ReadAsync($"evolution/aitem_{item}.png").ConfigureAwait(false);
+            (SKImage Image, SKRectI Drawn)? made = null;
+            try
+            {
+                made = await ReadAsync($"evolution/bitem_{item}.png").ConfigureAwait(false)
+                    ?? await ReadAsync($"evolution/aitem_{item}.png").ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                AppLog.Warn("evolution-art", $"Could not load evolution item {item}: {error.Message}");
+            }
+
+            List<Action>? notify = null;
+            var accepted = false;
             lock (Loading)
             {
-                if (made is null) Missing.Add(item); else Made[item] = made;
-                Loading.Remove(item);
+                if (generation == _generation)
+                {
+                    if (made is null) Missing.Add(item); else Made[item] = made;
+                    Loading.Remove(item, out notify);
+                    accepted = true;
+                }
             }
-            ready();
+            if (!accepted) made?.Image.Dispose();
+            else if (notify is { Count: > 0 })
+                MainThread.BeginInvokeOnMainThread(() => { foreach (var callback in notify) callback(); });
         });
         return null;
     }
@@ -48,6 +90,10 @@ internal static class EvolutionPictures
             using var bitmap = AppBitmapDecoder.Decode(stream);
             return bitmap is null ? null : (SKImage.FromBitmap(bitmap), ChipArt.Bounds(bitmap));
         }
-        catch (Exception error) when (error is IOException or Java.IO.IOException) { return null; }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            AppLog.Warn("evolution-art", $"Could not read {path}: {error.Message}");
+            return null;
+        }
     }
 }

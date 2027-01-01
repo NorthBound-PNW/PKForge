@@ -20,3 +20,9 @@ undefined
 - Bank wallpaper images and ChipItems item images were retained in static dictionaries without joining the global low-memory trim path. Both caches are now generation-fenced: trim clears cached references and wakes pending views; results from pre-trim workers are rejected and disposed rather than repopulating the caches.
 - ChipItems also now disposes its temporary decoded/reduced SKBitmap immediately after creating the cached SKImage. Results rejected because of trim dispose the never-published SKImage.
 - BoxOverview's per-cell Showdown icon subsets are keyed by the backing sheet SKBitmap, keeping the entire sheet reachable even after SpriteService clears its own reference. The subset map now clears on memory trim, releasing those sheet references.
+
+
+### Additional image-cache concurrency findings
+
+- DialPictures (Home/Save Dial game banners, logos and icons) used to read and write its shared dictionaries from both the UI thread and its background loader without a lock. The loader now uses a single gate, fans out all waiting redraws on the UI thread, and rejects/disposes results from before an Android memory trim.
+- EvolutionPictures previously used a HashSet for in-flight items, so a second screen asking for the same not-yet-loaded evolution item did not register its redraw callback. It now keeps a callback list per item, invokes every waiter on completion, and fences stale pre-trim images so they are not restored after clearing the cache.
