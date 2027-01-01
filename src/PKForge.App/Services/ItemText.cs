@@ -23,7 +23,11 @@ public static partial class ItemText
         var directory = Path.Combine(FileSystem.AppDataDirectory, "items");
         var cache = Path.Combine(directory, ItemArt.Slug(itemName) + ".txt");
         var miss = cache + ".miss";
-        if (File.Exists(cache)) return await File.ReadAllTextAsync(cache).ConfigureAwait(false);
+        if (File.Exists(cache))
+        {
+            try { return await File.ReadAllTextAsync(cache).ConfigureAwait(false); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+        }
         if (IsFreshMiss(miss) || Environment.TickCount64 < Interlocked.Read(ref _retryAfter)) return null;
         if (!HasInternet())
         {
@@ -34,7 +38,11 @@ public static partial class ItemText
         await Gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (File.Exists(cache)) return await File.ReadAllTextAsync(cache).ConfigureAwait(false);
+            if (File.Exists(cache))
+            {
+                try { return await File.ReadAllTextAsync(cache).ConfigureAwait(false); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+            }
             if (IsFreshMiss(miss)) return null;
             if (!HasInternet())
             {
@@ -42,9 +50,9 @@ public static partial class ItemText
                 return null;
             }
 
-            Directory.CreateDirectory(directory);
             try
             {
+                Directory.CreateDirectory(directory);
                 await using var stream = await Http.GetStreamAsync($"https://pokeapi.co/api/v2/item/{ItemArt.Slug(itemName)}/").ConfigureAwait(false);
                 using var json = await JsonDocument.ParseAsync(stream).ConfigureAwait(false);
                 var text = Latest(json.RootElement);
