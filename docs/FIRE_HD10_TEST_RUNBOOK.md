@@ -141,3 +141,14 @@ For the user's intended sequence:
 RetroArch's universal Android package supports armeabi-v7a; the aarch64-only package does not. Do not replace a working RetroArch install without first checking its package/ABI and making a backup of its configuration and save folders.
 
 Test the DS core with one disposable HeartGold or Platinum save before moving the playthrough to it. Keep the same core/version for a game once saves are established, and use PKForge only after RetroArch has closed that content cleanly.
+
+
+## 9. Offline item enrichment acceptance
+
+The Bag and Item Bank can request optional item art, lore, and descriptions from PokéAPI. These are display enrichments, not save-edit or transfer requirements.
+
+1. With Wi-Fi disabled, open a save's Bag and navigate over an item with no cached online art/lore. The screen must remain responsive; cached art/lore should still appear, otherwise a local placeholder/no description is acceptable.
+2. Open the Item Bank and move through uncached item descriptions. These requests must return without waiting for the HTTP timeout; the Item Bank and local transfers remain usable.
+3. Re-enable Wi-Fi and revisit an uncached item after the short retry window. Its art/lore/description should be eligible to download and cache.
+4. A genuinely missing item (HTTP 404) may use a longer negative cache. An offline or timed-out request must not become a long-lived 'item not found' result.
+5. Repeat after upgrading from an older app version: old empty .miss markers created by transient failures should be ignored/removed and retried while connected.

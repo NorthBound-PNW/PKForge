@@ -122,3 +122,8 @@ The artifact was inspected, not merely assumed:
 - APK SHA-256: `e46378ae808b18642a616aefea37052b266f985857b960c6822d64794fc16730`.
 
 **Scope of this verification:** that commit includes the compatibility/offline fixes and the earlier regression tests. It does not include the later explicit Nintendo DS test additions for HeartGold, Platinum, Black and Black 2. A run for that later commit is still pending. No Fire HD 10 install, launch, offline, SAF, memory, or save round-trip is yet verified. The declared API floor and ARMv7 libraries are necessary, not sufficient, for Fire OS 5 compatibility. The high target SDK (36) is another reason to require a physical install test.
+
+
+## Optional item data offline hardening — 2027-01-01
+
+The Bag and Item Bank have optional PokéAPI requests for item icons, lore and descriptive text (ItemArt, ItemLoreSource, ItemText). The branch now checks connectivity before those requests, preserves local caches, and returns quickly offline. Transient network failures use a short in-memory retry delay; only confirmed missing items are long-lived negative-cache entries. Legacy empty negative-cache files from older versions are discarded so a temporary offline miss does not stay hidden for hours. These services do not participate in save parsing, writes, Bank storage, or local transfers. Physical offline responsiveness still needs device testing.
