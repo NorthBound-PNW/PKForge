@@ -81,7 +81,7 @@ def verify(path):
         )
         if package != "org.pkforge.app" and not diagnostic_package:
             raise ValueError(f"Unexpected package: {package}")
-        if not isinstance(minimum, int) or minimum > 22: raise ValueError(f"minSdkVersion must be <=22, got {minimum}")
+        if not isinstance(minimum, int) or minimum != 22: raise ValueError(f"minSdkVersion must be exactly 22 for Fire OS 5, got {minimum}")
         specs = {"armeabi-v7a": (1, 40), "arm64-v8a": (2, 183)}
         sets = {}
         assembly_stores_by_abi = {}
