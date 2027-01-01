@@ -159,7 +159,7 @@ public static class ItemArt
         System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(ihdr.Slice(4, 4), (uint)height);
         ihdr[8] = 8; ihdr[9] = 6; // 8-bit RGBA
         WriteChunk(output, "IHDR"u8, ihdr.ToArray());
-        WriteChunk(output, "IDAT"u8, Deflate(raw));
+        WriteChunk(output, "IDAT"u8, CompressZlib(raw));
         WriteChunk(output, "IEND"u8, []);
         return output.ToArray();
     }
@@ -187,11 +187,12 @@ public static class ItemArt
         return crc;
     }
 
-    private static byte[] Deflate(byte[] raw)
+    private static byte[] CompressZlib(byte[] raw)
     {
+        // PNG IDAT payloads are zlib streams (RFC 1950), which wrap DEFLATE (RFC 1951).
         using var zipped = new MemoryStream();
-        using (var deflate = new System.IO.Compression.DeflateStream(zipped, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
-            deflate.Write(raw);
+        using (var compressor = new System.IO.Compression.ZLibStream(zipped, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+            compressor.Write(raw);
         return zipped.ToArray();
     }
 }

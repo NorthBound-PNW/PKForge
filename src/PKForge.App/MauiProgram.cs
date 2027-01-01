@@ -26,17 +26,19 @@ public static class MauiProgram
 #endif
         // Shared image normalization must use the platform-safe Android decoder too.
         PKForge.Chrome.GameArtPaint.ImageDecoder = bytes => AppBitmapDecoder.Decode(bytes);
-        // The artist's tiny egg frames use the same Android-native decode path as every other image.
-        PKForge.Chrome.EggSprite.Load = frame =>
+        // Egg frames are requested from many paint callbacks. Load them asynchronously and repaint
+        // active Skia surfaces when the requested frame becomes available.
+        PKForge.Chrome.EggSprite.LoadAsync = async frame =>
         {
             try
             {
-                using var stream = FileSystem.OpenAppPackageFileAsync($"ui/egg/egg-{frame}.png").GetAwaiter().GetResult();
+                await using var stream = await FileSystem.OpenAppPackageFileAsync($"ui/egg/egg-{frame}.png").ConfigureAwait(false);
                 using var bitmap = AppBitmapDecoder.Decode(stream, maxPixels: 4096);
                 return bitmap is null ? null : SkiaSharp.SKImage.FromBitmap(bitmap);
             }
-            catch (Exception error) when (error is not OutOfMemoryException) { return null; } // missing/unreadable art draws nothing
+            catch (Exception error) when (error is not OutOfMemoryException) { return null; }
         };
+        PKForge.Chrome.EggSprite.FrameLoaded += ArtInvalidator.InvalidateAll;
         builder.UseMauiApp<App>().UseSkiaSharp()
             .ConfigureFonts(fonts =>
             {

@@ -142,3 +142,25 @@ if problems:
     sys.exit(1)
 print("Fire HD 10 source guard passed: image decoder, first draw, secondary display, ARMv7 and API 22.")
 
+
+# No synchronous async waits in app construction/paint setup; egg sprites load off-thread.
+maui_program = (APP / "MauiProgram.cs").read_text(encoding="utf-8")
+egg_sprite = (ROOT / "src" / "PKForge.Chrome" / "EggSprite.cs").read_text(encoding="utf-8")
+paint_guard = (ROOT / "src" / "PKForge.App" / "Views" / "PaintGuard.cs").read_text(encoding="utf-8")
+art_invalidator = (APP / "Services" / "ArtInvalidator.cs").read_text(encoding="utf-8")
+if ".GetAwaiter().GetResult()" in maui_program or ".Result" in maui_program or ".Wait()" in maui_program:
+    problems.append("MauiProgram.cs: synchronous wait can block app startup or first paint")
+if "public static Func<string, Task<SKImage?>>? LoadAsync" not in egg_sprite or "_ = Task.Run(() => LoadFrameAsync(frame, load))" not in egg_sprite:
+    problems.append("EggSprite: cache misses must decode on a worker without blocking paint")
+if "EggSprite.FrameLoaded += ArtInvalidator.InvalidateAll" not in maui_program:
+    problems.append("MauiProgram.cs: async egg completion is not connected to surface invalidation")
+if "ArtInvalidator.Register(sender)" not in paint_guard or "MainThread.BeginInvokeOnMainThread" not in art_invalidator:
+    problems.append("PaintGuard/ArtInvalidator: background art completion cannot safely repaint active surfaces")
+if "System.IO.Compression.ZLibStream" not in (APP / "Services" / "ItemArt.cs").read_text(encoding="utf-8"):
+    problems.append("ItemArt.cs: PNG IDAT must use zlib-wrapped data, not raw DEFLATE")
+
+sprite_pack = (ROOT / "src" / "PKForge.App" / "Views" / "SpritePackScreen.cs").read_text(encoding="utf-8")
+if "foreach (var image in _items.Values) image?.Dispose();" not in sprite_pack or "_items.Clear();" not in sprite_pack:
+    problems.append("SpritePackScreen.cs: cached item SKImages are not released on close")
+if "if (_isClosed) { picture.Dispose(); return; }" not in sprite_pack:
+    problems.append("SpritePackScreen.cs: an async item image can repopulate a closed screen")

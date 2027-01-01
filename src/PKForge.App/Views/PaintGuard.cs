@@ -18,6 +18,7 @@ public static class PaintGuard
     public static EventHandler<SKPaintSurfaceEventArgs> WrapWhole(string area, EventHandler<SKPaintSurfaceEventArgs> paint) =>
         (sender, args) =>
         {
+            ArtInvalidator.Register(sender);
             var probe = PaintClock.Start();
             try { paint(sender, args); }
             catch (Exception error) { Failed(area, args.Surface, error); }
@@ -28,6 +29,7 @@ public static class PaintGuard
     public static EventHandler<SKPaintGLSurfaceEventArgs> WrapGl(string area, EventHandler<SKPaintGLSurfaceEventArgs> paint) =>
         (sender, args) =>
         {
+            ArtInvalidator.Register(sender);
             var probe = PaintClock.Start();
             try { paint(sender, args); }
             catch (Exception error) { Failed(area, args.Surface, error); }

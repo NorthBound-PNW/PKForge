@@ -95,9 +95,34 @@ public sealed partial class SpritePackScreen : IPadHandler
 
         async Task LoadAsync()
         {
-            if (await ItemArt.GetAsync(name) is not { } path || await Task.Run(() => AppBitmapDecoder.Decode(path) is { } read ? SKImage.FromBitmap(GiftArt.Small(read)) : null) is not { } picture) return;
-            _items[name] = picture;
-            Redraw();
+            SKImage? picture = null;
+            try
+            {
+                if (await ItemArt.GetAsync(name) is not { } path) return;
+                picture = await Task.Run(() =>
+                {
+                    var bitmap = AppBitmapDecoder.Decode(path);
+                    if (bitmap is null) return null;
+                    try
+                    {
+                        bitmap = GiftArt.Small(bitmap);
+                        return SKImage.FromBitmap(bitmap);
+                    }
+                    finally { bitmap.Dispose(); }
+                });
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                AppLog.Warn("sprites", $"Could not load item sample {name}: {error.Message}");
+            }
+
+            if (picture is null) return;
+            MainThread.BeginInvokeOnMainThread(() =>
+            {
+                if (_isClosed) { picture.Dispose(); return; }
+                _items[name] = picture;
+                Redraw();
+            });
         }
     }
 
@@ -293,6 +318,8 @@ public sealed partial class SpritePackScreen : IPadHandler
         _board?.Free();
         foreach (var image in _fronts.Values) image?.Dispose();
         _fronts.Clear();
+        foreach (var image in _items.Values) image?.Dispose();
+        _items.Clear();
         _closed.TrySetResult();
     }
 
