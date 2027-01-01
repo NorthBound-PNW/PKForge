@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- Match the assembly version defined by the pinned PKHeX-Plugins source.
+       The wrapper compiles those sources directly, so it must import their version metadata too. -->
+  <Import Project="../../external/PKHeX-Plugins/Directory.Build.props" />
   <!--
     Shim that compiles the pinned PKHeX-Plugins (santacrab2 fork) AutoMod sources
     against our pinned PKHeX fork instead of the NuGet package,
