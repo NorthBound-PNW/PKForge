@@ -830,6 +830,9 @@ public sealed partial class LegalizerService : ILegalizerService
     private APILegality.AsyncLegalizationResult GenerateLegal(SaveEngineSession session, ShowdownSet set, GenerationOptions options,
         out bool evsLowered, out bool levelRaised, out bool nameLeftOut)
     {
+        // Configure global AutoMod defaults before AtLevelAsked can temporarily override
+        // ForceLevel100for50 for this particular generation request.
+        EnsureAutoModConfigured();
         // Neither side of the ocean can write the other's names in a Game Boy game: no Pokémon there can have this one.
         nameLeftOut = !CanWrite(session.SaveFile, set.Nickname);
         if (nameLeftOut)
