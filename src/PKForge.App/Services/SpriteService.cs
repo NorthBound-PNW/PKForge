@@ -75,7 +75,28 @@ public interface ISpriteService
 
 public sealed class SpriteService : ISpriteService
 {
-    private const int MaxCacheEntries = 1024;
+    // The Fire HD 10's documented large-heap class is 256 MB. Keep fewer decoded
+    // images on low-memory Android devices; they can be reloaded from the bundled files.
+    private static readonly int MaxCacheEntries = CacheLimitForDevice();
+
+    private static int CacheLimitForDevice()
+    {
+#if ANDROID
+        try
+        {
+            using var manager = Android.App.Application.Context
+                .GetSystemService(Android.Content.Context.ActivityService) as Android.App.ActivityManager;
+            return manager is { LargeMemoryClass: > 0 and <= 256 } ? 512 : 1024;
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            PKForge.App.App.Trace($"Sprite cache using conservative Android cap: {error.GetType().Name}");
+            return 512;
+        }
+#else
+        return 1024;
+#endif
+    }
     private readonly Dictionary<string, SKBitmap?> _cache = new(StringComparer.Ordinal);
     private readonly HashSet<string> _loading = new(StringComparer.Ordinal);
     // A page and a window over it may wait for the same picture: each is told.
