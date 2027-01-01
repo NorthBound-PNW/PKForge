@@ -69,6 +69,8 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
             TextColor = UiTokens.InkSoft, VerticalOptions = LayoutOptions.Center,
         };
         var gamesTitle = new HorizontalStackLayout { Spacing = 12, VerticalOptions = LayoutOptions.Center, Children = { gamesLabel, _shelfCount } };
+        App.Trace("HomePage game labels built");
+        App.Trace("HomePage building filter and restore controls");
         // − opens the filter: its key sits on the button instead of in the legend.
         var filterKey = Kit.GlyphKey("-", () => ShowFilterMenuAsync().Observe("home", ReportError));
         var pointsKey = Kit.GlyphKey("R", () => PushRestorePointsAsync().Observe("home", ReportError));
@@ -83,6 +85,7 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
         var pointsTap = new TapGestureRecognizer();
         pointsTap.Tapped += (_, _) => PushRestorePointsAsync().Observe("home", ReportError);
         pointsChip.GestureRecognizers.Add(pointsTap);
+        App.Trace("HomePage filter and restore controls built");
         App.Trace("HomePage building header row");
         var headerRow = new Grid
         {
@@ -180,8 +183,12 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
         Grid.SetRow(cards, 1);
         _placesRow = cards;
         App.Trace("HomePage body built");
-        var bodyHost = new Grid { Children = { DsChrome.GridBackground(scene: true), body } };
+        App.Trace("HomePage grid background enter");
+        var gridBackground = DsChrome.GridBackground(scene: true);
+        App.Trace("HomePage grid background done");
+        var bodyHost = new Grid { Children = { gridBackground, body } };
 
+        App.Trace("HomePage footer enter");
         var footer = DsChrome.Footer(
             ("A", "Open", () => OnPadButton(PadButton.A)),
             // The cartridge's card: X on the pad, a hold by touch.
@@ -191,13 +198,20 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
             }),
             // − (Filter), R (Restore points) and + (Settings) show their key on the button they open.
             ("Y", "Add games", () => ShowLinkMenuAsync().Observe("home", ReportError)));
+        App.Trace("HomePage footer built");
 
-
+        App.Trace("HomePage title bar enter");
+        var titleBar = DsChrome.TitleBar();
+        App.Trace("HomePage title bar done");
+        App.Trace("HomePage status strip enter");
+        var statusStrip = DsChrome.StatusStripWithClock("PKForge");
+        App.Trace("HomePage status strip done");
         var root = new Grid
         {
             RowDefinitions = [new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto)],
-            Children = { DsChrome.TitleBar(), DsChrome.StatusStripWithClock("PKForge"), bodyHost, footer },
+            Children = { titleBar, statusStrip, bodyHost, footer },
         };
+        App.Trace("HomePage root built");
         Grid.SetRow((View)root.Children[1], 1);
         Grid.SetRow(bodyHost, 2);
         Grid.SetRow(footer, 3);
