@@ -519,3 +519,9 @@ On devices with `ActivityManager.LargeMemoryClass <= 256`, SpriteService now all
 - Converted Autopilot PKSM icon loading from synchronous package-file open/bitmap decode in paint to deduplicated worker loading. Icon completion triggers the shared UI-thread surface invalidator.
 - Corrected the previous trim callback to release the PKSM icon dictionary as well as game and hero art dictionaries.
 - Added separate cache generations for theme-specific icons and overall art. Workers started before theme changes or Android memory trim cannot repopulate stale cache entries; stale game/hero bitmaps are disposed and waiting surfaces are notified.
+
+
+## 2027-01-01 follow-up: Save Dial cache
+
+- Migrated SaveDial's paint-time package-asset lookup from its unbounded private dictionary and synchronous wait path to the shared capacity-limited, trim-aware asynchronous package-image cache.
+- Confirmed the similar-looking synchronous paths in the Pokéwalker loader and PortalOverlay are initiated inside worker tasks rather than from their paint callbacks. The Kit key-art path is explicitly bypassed on Android API 21–22 in favor of a vector fallback.

@@ -337,3 +337,8 @@ The Fire HD 10's 256 MB large-heap class now uses a single SpriteService decode 
 - Autopilot PKSM icons were still opened and decoded synchronously from the draw path. Icon cache misses now return immediately, load on a worker, and invalidate active surfaces when ready. A generation check prevents a load started before theme changes or memory trim from repopulating a stale cache.
 - The previous low-memory callback cleared game and hero bitmaps but omitted the separately retained PKSM icon dictionary. Memory trimming now clears all three caches and advances both generations.
 - Game and hero art loads also carry a memory-cache generation so late completions are discarded after a trim instead of restoring released native bitmaps.
+
+
+### Save Dial first-use art
+
+- Save Dial's art cache was another synchronous package-file loader reachable from the painted save UI. It now uses the shared bounded asynchronous image cache, so the page draws its normal fallback state while art loads and automatically repaints when each image is ready. The old unbounded static image dictionary is removed; Android memory trim now covers these images through the shared cache.

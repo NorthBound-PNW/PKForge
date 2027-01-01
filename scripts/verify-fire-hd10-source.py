@@ -208,3 +208,14 @@ for marker in ("LoadingIcons", "generation == _iconGeneration", "ArtInvalidator.
         problems.append(f"AutopilotArt.cs: missing async/cache lifecycle safeguard: {marker}")
 if "Icons.Clear(); } });" in autopilot_art:
     problems.append("AutopilotArt.cs: low-memory trim does not release the icon cache")
+
+
+# SaveDial's shared art is fetched from paint paths and must not block opening the page.
+save_dial = (ROOT / "src" / "PKForge.App" / "Views" / "SaveDial.cs").read_text(encoding="utf-8")
+asset_start = save_dial.find("private static SKImage? Asset(")
+asset_end = save_dial.find("\n    }", asset_start)
+asset_block = save_dial[asset_start:asset_end]
+if "OpenAppPackageFileAsync" in asset_block or ".GetAwaiter().GetResult()" in asset_block:
+    problems.append("SaveDial.Asset: synchronous package-file wait remains in drawing path")
+if "AppAssetImageCache.Get($" not in asset_block:
+    problems.append("SaveDial.Asset: shared bounded asynchronous image cache is not used")

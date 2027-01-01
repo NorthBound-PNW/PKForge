@@ -384,3 +384,6 @@ On the Fire HD 10, opening a large box or dex grid may populate art more gradual
 
 
 - Open the Living Dex Autopilot list with unseen PKSM icon types and confirm the row paint is immediate; icons should appear after background load. Change theme during loading and trigger memory trim with icons cached; confirm stale workers do not repopulate old theme/cache entries and the rows repaint.
+
+
+- Open the Save Dial and traverse pages with uncached tabs, menu icons and small artwork. Confirm there is no first-paint package-file wait and each image appears after background loading.
