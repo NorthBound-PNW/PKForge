@@ -23,7 +23,7 @@ Expected model is KFSUWI (or the Fire HD 10 2017 model string), API level 22, wi
 
 ## 2. Inspect the APK before installing
 
-After a successful GitHub Actions build, download the Debug APK artifact from the PR run. Inspect it with Android SDK Build Tools:
+After a successful GitHub Actions build, download the self-contained Diagnostic Debug APK artifact from the PR run. It uses package `org.pkforge.app.debug` so it can be installed beside the original `org.pkforge.app.debug` package without uninstalling it. Inspect it with Android SDK Build Tools:
 
 ```powershell
 aapt dump badging .\PKForge.apk | Select-String "sdkVersion|targetSdkVersion|native-code|package"
@@ -42,12 +42,12 @@ Acceptance:
 
 ```powershell
 adb install -r .\PKForge.apk
-adb shell am force-stop org.pkforge.app
+adb shell am force-stop org.pkforge.app.debug
 adb logcat -c
-adb shell monkey -p org.pkforge.app 1
+adb shell monkey -p org.pkforge.app.debug 1
 Start-Sleep -Seconds 20
 adb logcat -d -v time | Select-String -Pattern "AndroidRuntime|FATAL EXCEPTION|mono|monodroid|PKForge|SkiaSharp"
-adb shell dumpsys meminfo org.pkforge.app
+adb shell dumpsys meminfo org.pkforge.app.debug
 ```
 
 Acceptance:
@@ -156,7 +156,7 @@ The Bag and Item Bank can request optional item art, lore, and descriptions from
 
 ## 10. Automated APK compatibility gate
 
-The repository includes `scripts/verify-fire-hd10-apk.py`. CI runs it after building and locating the Debug APK, before artifact upload. It parses the APK's binary Android manifest and checks minSdk, native ABI folders, required MAUI/SkiaSharp libraries, ELF class/machine, and matching native library name sets.
+The repository includes `scripts/verify-fire-hd10-apk.py`. CI runs it after building and locating the Diagnostic Debug APK, before artifact upload. It parses the APK's binary Android manifest and checks minSdk, native ABI folders, required MAUI/SkiaSharp libraries, ELF class/machine, matching non-assembly native library name sets, an embedded managed assembly store for each ABI, and uncompressed storage for every file under each `lib/<abi>/` folder.
 
 To rerun on Windows (Python 3 required):
 
