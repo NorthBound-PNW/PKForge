@@ -41,10 +41,11 @@ public sealed class LegalizeEdgeTests
     }
 
     [Fact]
-    public void A_level_50_Solgaleo_request_uses_the_documented_level_100_fallback()
+    public void A_level_50_Solgaleo_request_in_Sun_uses_the_documented_level_100_fallback()
     {
-        // Solgaleo's ordinary Sun/Moon encounter is level 55; level 50 exercises AutoMod's fallback.
-        var session = Blank(GameVersion.SM);
+        // Solgaleo's ordinary Sun encounter is level 55; level 50 exercises AutoMod's fallback.
+        // Use an actual title identifier (SN), not the SM version-group identifier: only titles have save files.
+        var session = Blank(GameVersion.SN);
         var outcome = new LegalizerService().Generate(session, 0, 0,
             new GenerationRequest((int)Species.Solgaleo, 50, false, null, null, null, null));
 
