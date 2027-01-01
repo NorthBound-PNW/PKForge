@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Verify an APK has the package and 32-bit ABI required by Fire HD 10 (2017)."""
+import re
 import struct
 import sys
 import zipfile
@@ -61,7 +62,13 @@ def verify(path):
         package = meta["manifest"].get("package")
         sdk = meta["uses-sdk"]
         minimum, target = sdk.get("minSdkVersion"), sdk.get("targetSdkVersion")
-        if package not in ("org.pkforge.app", "org.pkforge.app.debug"):
+        # The PR diagnostic package is unique per Actions run/attempt because each hosted
+        # runner creates a different debug signing certificate. This permits side-by-side
+        # installs without uninstalling an earlier diagnostic build or touching its data.
+        diagnostic_package = isinstance(package, str) and re.fullmatch(
+            r"org\.pkforge\.app\.diag[0-9]+a[0-9]+", package
+        )
+        if package != "org.pkforge.app" and not diagnostic_package:
             raise ValueError(f"Unexpected package: {package}")
         if not isinstance(minimum, int) or minimum > 22: raise ValueError(f"minSdkVersion must be <=22, got {minimum}")
         specs = {"armeabi-v7a": (1, 40), "arm64-v8a": (2, 183)}
