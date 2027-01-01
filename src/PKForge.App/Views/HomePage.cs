@@ -31,11 +31,13 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
 
     public HomePage(SavePickerViewModel viewModel)
     {
+        App.Trace("HomePage constructor enter");
         _viewModel = viewModel;
         BindingContext = viewModel;
         Title = "PKForge";
         BackgroundColor = UiTokens.Housing;
         NavigationPage.SetHasNavigationBar(this, false);
+        App.Trace("HomePage basic properties set");
 
         // GAMES section: the cartridge shelf (reused), labelled DS-style.
         var gamesLabel = new Label
@@ -81,12 +83,14 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
         var pointsTap = new TapGestureRecognizer();
         pointsTap.Tapped += (_, _) => PushRestorePointsAsync().Observe("home", ReportError);
         pointsChip.GestureRecognizers.Add(pointsTap);
+        App.Trace("HomePage building header row");
         var headerRow = new Grid
         {
             ColumnSpacing = 10,
             ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto)],
             Children = { gamesTitle, BuildAchievementsButton(), _achievementsNews, filterKey, filterChip, pointsKey, pointsChip },
         };
+        App.Trace("HomePage header row built");
         Grid.SetColumn(pointsKey, 4);
         Grid.SetColumn(pointsChip, 5);
         Grid.SetColumn(_achievementsButton, 1);
@@ -98,7 +102,9 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
             Spacing = 12,
             VerticalOptions = LayoutOptions.Center,
         };
+        App.Trace($"HomePage shelf bind enter: groups={_viewModel.Groups.Count}, touch={TouchMode.On}");
         if (!TouchMode.On) BindableLayout.SetItemsSource(_shelfItems, _viewModel.Groups);
+        App.Trace("HomePage shelf bind done");
         BindableLayout.SetItemTemplate(_shelfItems, new DataTemplate(BuildCartridgeTile));
         _shelf = new ScrollView
         {
@@ -125,6 +131,7 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
             Children = { headerRow, _shelf, _shelfLeft, _shelfRight },
         };
         (_shelfArea, _headerRow) = (shelfArea, headerRow);
+        App.Trace("HomePage shelf area built");
         Grid.SetRow(_shelf, 1);
         Grid.SetRow(_shelfLeft, 1);
         Grid.SetRow(_shelfRight, 1);
@@ -148,6 +155,7 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
         var settings = new DsCard("settings", "Settings") { Tapped = () => ShowSettingsAsync().Observe("home", ReportError) };
         settings.ShowKey("+");
         _cards = [bank, saves, autopilot, park, events, settings];
+        App.Trace("HomePage destination cards built");
         foreach (var card in _cards) BlockNativeFocus(card);
         var cards = new Grid
         {
@@ -168,6 +176,7 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
         };
         Grid.SetRow(cards, 1);
         _placesRow = cards;
+        App.Trace("HomePage body built");
         var bodyHost = new Grid { Children = { DsChrome.GridBackground(scene: true), body } };
 
         var footer = DsChrome.Footer(
@@ -193,8 +202,11 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
         _padHome = root;
         _hostGrid = new Grid { Children = { root } };
         _hostGrid.Add(_toast);
+        App.Trace("HomePage assigning content");
         Content = _hostGrid;
+        App.Trace("HomePage content assigned; dressing");
         Dress();
+        App.Trace("HomePage Dress returned");
     }
 
     // Home's own messages ("HaX mode is ON.", "Archive saved…") pass by as a notice, like on the other pages.
