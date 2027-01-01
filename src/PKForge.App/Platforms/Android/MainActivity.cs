@@ -133,7 +133,7 @@ public sealed class MainActivity : MauiAppCompatActivity
     public override void OnTrimMemory(TrimMemory level)
     {
         base.OnTrimMemory(level);
-        if (level >= TrimMemory.Background) Services.ArtMemory.Trim();
+        if (level >= TrimMemory.RunningLow) Services.ArtMemory.Trim();
     }
 
     /// <summary>
