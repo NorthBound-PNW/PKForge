@@ -75,6 +75,45 @@ public sealed class EmulatorContainerTests
         Assert.Equal(9999u, reopened.GetTrainer().Money);
     }
 
+    [Theory]
+    [InlineData(GameVersion.HG, "Pokemon HeartGold.dsv")]
+    [InlineData(GameVersion.Pt, "Pokemon Platinum.dsv")]
+    [InlineData(GameVersion.B, "Pokemon Black.dsv")]
+    [InlineData(GameVersion.B2, "Pokemon Black 2.dsv")]
+    public void PlannedDsGameSavesKeepRawAndDeSmuMEBatteryFileShapes(GameVersion game, string fileName)
+    {
+        // The target playthrough covers two Gen 4 and two Gen 5 DS titles.
+        // Test both raw battery data (melonDS-style) and the DeSmuME .dsv footer.
+        var save = BlankSaveFile.Get(game, "PKForge", LanguageID.English);
+        var raw = save.Write().ToArray();
+        var engine = new SaveEngine();
+
+        foreach (var withFooter in new[] { false, true })
+        {
+            var data = new byte[raw.Length + (withFooter ? 0x7A : 0)];
+            raw.CopyTo(data, 0);
+            if (withFooter)
+            {
+                data.AsSpan(raw.Length).Fill(0xA5);
+                "|-DESMUME SAVE-|"u8.CopyTo(data.AsSpan(data.Length - 16));
+            }
+
+            Assert.True(engine.Validate(data), $"{game}: original file should validate");
+            using var session = engine.OpenSession(data, fileName);
+            session.SetTrainer(session.GetTrainer() with { Money = 24680 });
+            var edited = session.Serialize().ToArray();
+
+            Assert.Equal(data.Length, edited.Length);
+            if (withFooter)
+                Assert.Equal(data[raw.Length..], edited[raw.Length..]);
+            Assert.True(engine.Validate(edited), $"{game}: edited file should validate");
+
+            using var reopened = engine.OpenSession(edited, fileName);
+            Assert.Equal(24680u, reopened.GetTrainer().Money);
+            Assert.Equal(edited, reopened.Serialize().ToArray());
+        }
+    }
+
     private static byte[] CreateGameCubeGci(bool xd, string code)
     {
         // Blank GC constructors have no backing card container and cannot Write().
