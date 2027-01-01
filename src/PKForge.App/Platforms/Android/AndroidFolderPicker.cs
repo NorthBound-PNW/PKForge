@@ -38,12 +38,26 @@ public sealed class AndroidFolderPicker : Java.Lang.Object, IFolderPicker
         }
 
         // If cancellation ran before native launch, the slot is free and no activity is opened.
+        CancellationTokenRegistration abandonedRegistration = default;
+        var canceledBeforeLaunch = false;
         lock (_gate)
         {
             if (!ReferenceEquals(_pending, pending) || pending.Task.IsCompleted)
-                return new ValueTask<PickedFolder?>(pending.Task);
-            _launched = true;
+            {
+                if (ReferenceEquals(_pending, pending))
+                {
+                    _pending = null;
+                    _launched = false;
+                    abandonedRegistration = _cancellationRegistration;
+                    _cancellationRegistration = default;
+                }
+                canceledBeforeLaunch = true;
+            }
+            else _launched = true;
         }
+        abandonedRegistration.Dispose();
+        if (canceledBeforeLaunch)
+            return new ValueTask<PickedFolder?>(pending.Task);
 
         var intent = new Intent(Intent.ActionOpenDocumentTree);
         intent.AddFlags(ActivityFlags.GrantReadUriPermission | ActivityFlags.GrantWriteUriPermission | ActivityFlags.GrantPersistableUriPermission);
@@ -57,10 +71,8 @@ public sealed class AndroidFolderPicker : Java.Lang.Object, IFolderPicker
         lock (_gate)
         {
             if (!ReferenceEquals(_pending, pending)) return;
-            _cancellationRegistration = default;
-            // Once Android owns the picker activity, keep the slot reserved until its result is
-            // consumed. Otherwise a late result could be mistaken for a second picker request.
-            if (!_launched) _pending = null;
+            // Keep the native slot and registration owned by this request. The launcher will
+            // release a pre-launch cancellation; the activity-result handler releases a launched one.
         }
         pending.TrySetCanceled(token);
     }

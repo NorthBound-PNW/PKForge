@@ -25,3 +25,14 @@ public sealed class AppUpdateRulesTests
         Assert.False(AppUpdateRules.ShouldPromptAutomatically("1.3.0", "1.3.0", ""));
     }
 }
+
+    [Theory]
+    [InlineData("org.pkforge.app", false)]
+    [InlineData("org.pkforge.app.debug", true)]
+    [InlineData("org.pkforge.app.diag53212333455a1", true)]
+    [InlineData("org.pkforge.app.diag00000000000a2", true)]
+    [InlineData("org.pkforge.app.preview", false)]
+    [InlineData("com.example.diag", false)]
+    [InlineData(null, false)]
+    public void Identifies_only_diagnostic_or_debug_package_channels(string? packageName, bool expected) =>
+        Assert.Equal(expected, AppUpdateRules.IsDiagnosticPackageName(packageName));

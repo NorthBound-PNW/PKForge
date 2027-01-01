@@ -28,7 +28,7 @@ public sealed class AppUpdateService
 
     public async Task<AppUpdateCheck> CheckAsync(CancellationToken cancellationToken = default)
     {
-        if (AppInfo.Current.PackageName?.EndsWith(".debug", StringComparison.OrdinalIgnoreCase) == true)
+        if (AppUpdateRules.IsDiagnosticPackageName(AppInfo.Current.PackageName))
             return new AppUpdateCheck(false, null, "Diagnostics builds are updated manually.");
 
         using var checkTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

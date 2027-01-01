@@ -75,6 +75,68 @@ if "<RuntimeIdentifiers>android-arm</RuntimeIdentifiers>" not in project_source:
 if "<SupportedOSPlatformVersion>22.0</SupportedOSPlatformVersion>" not in project_source:
     problems.append(f"{project.relative_to(ROOT)}: Fire HD 10 API 22 minimum missing")
 
+# Startup work is claimed only after the current appearance reaches its first draw.
+if "private int _appearanceGeneration;" not in home:
+    problems.append(f"{HOME.relative_to(ROOT)}: appearance generation guard is missing")
+if "generation != Volatile.Read(ref _appearanceGeneration)" not in home:
+    problems.append(f"{HOME.relative_to(ROOT)}: stale first-frame callbacks are not rejected")
+if "foreach (var listener in _firstDrawListeners.ToArray()) listener.Detach();" not in home:
+    problems.append(f"{HOME.relative_to(ROOT)}: first-draw listeners are not detached on disappearance")
+if "_firstDrawListeners.Clear();" not in home:
+    problems.append(f"{HOME.relative_to(ROOT)}: first-draw listener list is not cleared")
+if "private static int _scannedOnce;" not in home or "Interlocked.CompareExchange(ref _scannedOnce, 1, 0)" not in home:
+    problems.append(f"{HOME.relative_to(ROOT)}: initial save scan is not claimed inside its deferred callback")
+if "private static int _updateCheckQueued;" not in home or "Interlocked.CompareExchange(ref _updateCheckQueued, 1, 0)" not in home:
+    problems.append(f"{HOME.relative_to(ROOT)}: automatic update check is not one-shot after first draw")
+if 'QueueAfterFirstFrame("automatic update check"' not in home:
+    problems.append(f"{HOME.relative_to(ROOT)}: automatic update check is not behind the first-draw gate")
+
+# Diagnostic package channels must never query production release metadata.
+domain_update = (ROOT / "src" / "PKForge.Domain" / "AppUpdate.cs").read_text(encoding="utf-8")
+update_service = (APP / "Services" / "AppUpdateService.cs").read_text(encoding="utf-8")
+if "IsDiagnosticPackageName" not in domain_update or "AppUpdateRules.IsDiagnosticPackageName(AppInfo.Current.PackageName)" not in update_service:
+    problems.append("diagnostic APK updater exclusion is missing")
+
+# All SpriteService decode entry points must honor the device's bounded decode semaphore.
+sprite_source = (APP / "Services" / "SpriteService.cs").read_text(encoding="utf-8")
+for label, start, end in (
+    ("ball icon", "public void WarmBall(", "private static readonly HttpClient Http"),
+    ("version sprite", "public bool TryGetVersionSprite(", "public bool TryGetShowdownFront("),
+    ("Showdown icon sheet", "public bool TryGetShowdownIcon(", "public bool TryGetBdspIcon("),
+):
+    first = sprite_source.find(start)
+    last = sprite_source.find(end, first + len(start))
+    section = sprite_source[first:last] if first >= 0 and last > first else ""
+    if "DecodeGate.WaitAsync()" not in section or "DecodeGate.Release()" not in section:
+        problems.append(f"{APP / 'Services' / 'SpriteService.cs'}: {label} bypasses DecodeGate")
+
+# Poképark retains native animation bitmaps: it must join the same low-memory trim path,
+# cap retained pixels, and avoid keeping invalid portrait buffers.
+park_source = (APP / "Services" / "PokeparkSpriteService.cs").read_text(encoding="utf-8")
+for marker in ("ArtMemory.OnTrim(this, TrimMemory)", "private static readonly long PixelCapacity",
+               "private void TrimSheets()", "generation == _cacheGeneration",
+               "decoded.Dispose()", "private static readonly int Capacity = LowMemoryDevice ? 8 : 64"):
+    if marker not in park_source:
+        problems.append(f"{APP / 'Services' / 'PokeparkSpriteService.cs'}: missing memory safeguard: {marker}")
+
+# Decoded dimensions are checked after the native decoder returns, before Skia allocates a second bitmap.
+decoder_source = HELPER.read_text(encoding="utf-8")
+if "private const long DefaultPixelLimit = 4_194_304;" not in decoder_source:
+    problems.append(f"{HELPER.relative_to(ROOT)}: Fire HD 10 default pixel budget changed")
+if "(long)width * height > limit" not in decoder_source:
+    problems.append(f"{HELPER.relative_to(ROOT)}: actual decoded dimensions are not checked against the pixel budget")
+
+# SAF cancellation registrations must be disposed by the request owner, not lost in callback races.
+for picker_name in ("AndroidDocumentPicker.cs", "AndroidFolderPicker.cs"):
+    picker = (APP / "Platforms" / "Android" / picker_name).read_text(encoding="utf-8")
+    cancel_start = picker.find("private void Cancel")
+    fail_start = picker.find("private void Fail")
+    cancel_block = picker[cancel_start:fail_start]
+    if "_cancellationRegistration = default;" in cancel_block or "_manyCancellationRegistration = default;" in cancel_block:
+        problems.append(f"{picker_name}: cancellation callback discards its registration handle")
+    if "abandonedRegistration.Dispose();" not in picker:
+        problems.append(f"{picker_name}: pre-launch cancellation registration is not disposed")
+
 if problems:
     print("\\n".join(problems))
     sys.exit(1)

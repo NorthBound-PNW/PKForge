@@ -12,7 +12,7 @@ namespace PKForge.App;
 public static class AppBitmapDecoder
 {
     // The tablet has a 256 MB large heap. Avoid one untrusted/photo image consuming most of it.
-    private const long DefaultPixelLimit = 8_388_608;
+    private const long DefaultPixelLimit = 4_194_304;
     private const int MaxEncodedBytes = 32 * 1024 * 1024;
 
     public static SKBitmap? Decode(Stream stream, long maxPixels = DefaultPixelLimit)
@@ -26,7 +26,11 @@ public static class AppBitmapDecoder
             if (buffer.Length + read > MaxEncodedBytes) return null;
             buffer.Write(chunk, 0, read);
         }
+#if ANDROID
+        return DecodeAndroid(buffer.GetBuffer(), 0, checked((int)buffer.Length), maxPixels);
+#else
         return Decode(buffer.ToArray(), maxPixels);
+#endif
     }
 
     public static SKBitmap? Decode(string path, long maxPixels = DefaultPixelLimit)
@@ -42,7 +46,7 @@ public static class AppBitmapDecoder
         ArgumentNullException.ThrowIfNull(encoded);
         if (encoded.Length == 0 || encoded.Length > MaxEncodedBytes) return null;
 #if ANDROID
-        return DecodeAndroid(encoded, maxPixels);
+        return DecodeAndroid(encoded, 0, encoded.Length, maxPixels);
 #else
         return SKBitmap.Decode(encoded);
 #endif
@@ -97,7 +101,7 @@ public static class AppBitmapDecoder
     }
 
 #if ANDROID
-    private static SKBitmap? DecodeAndroid(byte[] encoded, long maxPixels)
+    private static SKBitmap? DecodeAndroid(byte[] encoded, int offset, int length, long maxPixels)
     {
         using var options = new Android.Graphics.BitmapFactory.Options
         {
@@ -109,7 +113,7 @@ public static class AppBitmapDecoder
         // The bounds-only pass allocates no decoded image. Sampling is calculated before
         // allocating the native bitmap, which is important on the tablet's constrained heap.
         using var boundsOnly = Android.Graphics.BitmapFactory.DecodeByteArray(
-            encoded, 0, encoded.Length, options);
+            encoded, offset, length, options);
         var sourceWidth = options.OutWidth;
         var sourceHeight = options.OutHeight;
         if (sourceWidth <= 0 || sourceHeight <= 0) return null;
@@ -128,12 +132,12 @@ public static class AppBitmapDecoder
         options.InSampleSize = sample;
         options.InPremultiplied = true;
         using var native = Android.Graphics.BitmapFactory.DecodeByteArray(
-            encoded, 0, encoded.Length, options);
+            encoded, offset, length, options);
         if (native is null) return null;
 
         var width = native.Width;
         var height = native.Height;
-        if (width <= 0 || height <= 0) return null;
+        if (width <= 0 || height <= 0 || (long)width * height > limit) return null;
 
         // Bitmap.getPixels() returns un-premultiplied ARGB ints. Android/ARM is little-endian,
         // so their byte layout is BGRA; declare that explicitly to Skia to preserve alpha.

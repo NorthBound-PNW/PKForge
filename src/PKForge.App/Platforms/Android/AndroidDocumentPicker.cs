@@ -45,12 +45,26 @@ public sealed class AndroidDocumentPicker : Java.Lang.Object, IDocumentPicker
         // If cancellation won before the native picker was launched, the callback cleared
         // _pending. If launch wins, retain the slot until Android returns its activity result,
         // even when the task is canceled, so a late result cannot complete a newer request.
+        CancellationTokenRegistration abandonedRegistration = default;
+        var canceledBeforeLaunch = false;
         lock (_gate)
         {
             if (!ReferenceEquals(_pending, pending) || pending.Task.IsCompleted)
-                return new ValueTask<PickedDocument?>(pending.Task);
-            _singleLaunched = true;
+            {
+                if (ReferenceEquals(_pending, pending))
+                {
+                    _pending = null;
+                    _singleLaunched = false;
+                    abandonedRegistration = _cancellationRegistration;
+                    _cancellationRegistration = default;
+                }
+                canceledBeforeLaunch = true;
+            }
+            else _singleLaunched = true;
         }
+        abandonedRegistration.Dispose();
+        if (canceledBeforeLaunch)
+            return new ValueTask<PickedDocument?>(pending.Task);
 
         var intent = new Intent(Intent.ActionOpenDocument);
         intent.AddCategory(Intent.CategoryOpenable);
@@ -84,12 +98,26 @@ public sealed class AndroidDocumentPicker : Java.Lang.Object, IDocumentPicker
             if (ReferenceEquals(_pendingMany, pending)) _manyCancellationRegistration = registration;
             else registration.Dispose();
         }
+        CancellationTokenRegistration abandonedRegistration = default;
+        var canceledBeforeLaunch = false;
         lock (_gate)
         {
             if (!ReferenceEquals(_pendingMany, pending) || pending.Task.IsCompleted)
-                return new ValueTask<IReadOnlyList<PickedDocument>>(pending.Task);
-            _manyLaunched = true;
+            {
+                if (ReferenceEquals(_pendingMany, pending))
+                {
+                    _pendingMany = null;
+                    _manyLaunched = false;
+                    abandonedRegistration = _manyCancellationRegistration;
+                    _manyCancellationRegistration = default;
+                }
+                canceledBeforeLaunch = true;
+            }
+            else _manyLaunched = true;
         }
+        abandonedRegistration.Dispose();
+        if (canceledBeforeLaunch)
+            return new ValueTask<IReadOnlyList<PickedDocument>>(pending.Task);
 
         var intent = new Intent(Intent.ActionOpenDocument);
         intent.AddCategory(Intent.CategoryOpenable);
@@ -106,8 +134,8 @@ public sealed class AndroidDocumentPicker : Java.Lang.Object, IDocumentPicker
         lock (_gate)
         {
             if (!ReferenceEquals(_pending, pending)) return;
-            _cancellationRegistration = default;
-            if (!_singleLaunched) _pending = null;
+            // The launching method disposes a pre-launch registration; after launch, the
+            // activity-result handler owns it. Never clear the only registration handle here.
         }
         pending.TrySetCanceled(token);
     }
@@ -117,8 +145,7 @@ public sealed class AndroidDocumentPicker : Java.Lang.Object, IDocumentPicker
         lock (_gate)
         {
             if (!ReferenceEquals(_pendingMany, pending)) return;
-            _manyCancellationRegistration = default;
-            if (!_manyLaunched) _pendingMany = null;
+            // The launching method or the activity-result handler disposes this registration.
         }
         pending.TrySetCanceled(token);
     }

@@ -352,8 +352,9 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
     // Once per launch, not per page: a color scheme change rebuilds Home, and the new page
     // must not scan, welcome or check for updates again.
     private static bool _appearedOnce;
-    private static bool _scannedOnce;
-    private static bool _updateCheckQueued;
+    private static int _scannedOnce;
+    private static int _updateCheckQueued;
+    private int _appearanceGeneration;
     private bool _isAppearing;
     private bool _eventsSubscribed;
     private AvailableAppUpdate? _pendingAuthorizedUpdate;
@@ -393,6 +394,7 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
         PerfTrace.Since("home", "home.return.appearing");
         PerfTrace.Gc("home.appearing");
         _appeared.TrySetResult();
+        Interlocked.Increment(ref _appearanceGeneration);
         _isAppearing = true;
         App.Trace("HomePage queue music until after first frame");
         QueueAfterFirstFrame("music startup", () =>
@@ -460,12 +462,18 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
         // Scan once per launch; coming back from the box must not trigger a re-walk.
         // It is deliberately started after the first frame, so SAF/provider work can never
         // keep the Android splash screen over an otherwise-ready Home page.
-        if (!_scannedOnce)
+        App.Trace("HomePage initial save scan deferred until first frame");
+        QueueAfterFirstFrame("initial save scan", () =>
         {
-            _scannedOnce = true;
-            App.Trace("HomePage initial save scan deferred until first frame");
-            QueueAfterFirstFrame("initial save scan", StartInitialSaveScan);
-        }
+            if (Interlocked.CompareExchange(ref _scannedOnce, 1, 0) != 0) return;
+            try { StartInitialSaveScan(); }
+            catch
+            {
+                // A synchronous startup failure must not permanently suppress the next attempt.
+                Volatile.Write(ref _scannedOnce, 0);
+                throw;
+            }
+        });
         // Until the setup is over nothing else asks anything.
         App.Trace("HomePage initial scan setup block done");
         if (setup)
@@ -515,23 +523,28 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
             }
         }
 
-        if (!setup && !_updateCheckQueued)
+        if (!setup)
         {
-            _updateCheckQueued = true;
-            Dispatcher.Dispatch(async () =>
+            QueueAfterFirstFrame("automatic update check", () =>
             {
-                // Nobody awaits this: an escaping exception would close the app.
-                try
-                {
-                    await CheckForUpdateAsync(automatic: true);
-                }
-                catch (Exception error) when (error is not OutOfMemoryException) { AppLog.Error("update", "The update could not be offered", error); }
+                if (Interlocked.CompareExchange(ref _updateCheckQueued, 1, 0) != 0) return;
+                _ = CheckForUpdateQuietlyAsync();
             });
         }
         App.Trace("HomePage on-appearing performance trace enter");
         PerfTrace.Log("home.onappearing", appearingWatch);
         App.Trace("HomePage on-appearing performance trace done");
         App.Trace("HomePage OnAppearing done");
+    }
+
+    private async Task CheckForUpdateQuietlyAsync()
+    {
+        // Nobody awaits this: an escaping exception would close the app.
+        try { await CheckForUpdateAsync(automatic: true); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            AppLog.Error("update", "The update could not be offered", error);
+        }
     }
 
     private void StartHomeBackgroundServices()
@@ -597,45 +610,49 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
     /// <summary>
     /// Android's OnAppearing and a dispatcher yield can both happen before the first view draw.
     /// Watch the actual decor-view draw pass, then post work after that draw returns to the UI queue.
-    /// The view-tree callback itself cannot be modified from inside OnDraw on Android.
+    /// Each callback is tied to one appearance so a queued draw from an old page visit cannot run
+    /// after the page has disappeared and later reappeared.
     /// </summary>
     private void QueueAfterFirstFrame(string name, Action action)
     {
+        var generation = Volatile.Read(ref _appearanceGeneration);
 #if ANDROID
         var decor = Platform.CurrentActivity?.Window?.DecorView;
-        if (decor is not null)
+        if (decor is not null && decor.ViewTreeObserver is { IsAlive: true } observer)
         {
-            if (decor.ViewTreeObserver is { IsAlive: true } observer)
+            FirstDrawListener? listener = null;
+            listener = new FirstDrawListener(decor, observer, () =>
             {
-                FirstDrawListener? listener = null;
-                listener = new FirstDrawListener(decor, () =>
-                {
-                    if (listener is not null) _firstDrawListeners.Remove(listener);
-                    App.Trace($"HomePage first draw observed before {name}");
-                    _ = RunAfterFirstFrameAsync(name, action);
-                });
-                _firstDrawListeners.Add(listener);
-                try
-                {
-                    observer.AddOnDrawListener(listener);
-                    return;
-                }
-                catch (Java.Lang.IllegalStateException error)
-                {
-                    _firstDrawListeners.Remove(listener);
-                    AppLog.Warn("startup", $"Could not register first-draw callback for {name}: {error.Message}");
-                }
+                if (listener is not null) _firstDrawListeners.Remove(listener);
+                App.Trace($"HomePage first draw observed before {name}");
+                _ = RunAfterFirstFrameAsync(name, action, generation);
+            });
+            _firstDrawListeners.Add(listener);
+            try
+            {
+                observer.AddOnDrawListener(listener);
+                return;
+            }
+            catch (Java.Lang.IllegalStateException error)
+            {
+                _firstDrawListeners.Remove(listener);
+                listener.Detach();
+                AppLog.Warn("startup", $"Could not register first-draw callback for {name}: {error.Message}");
             }
         }
 #endif
         // Non-Android targets and unattached-window fallback retain a safe deferred path.
-        Dispatcher.Dispatch(() => _ = RunAfterFirstFrameAsync(name, action));
+        Dispatcher.Dispatch(() => _ = RunAfterFirstFrameAsync(name, action, generation));
     }
 
-    private sealed class FirstDrawListener(Android.Views.View view, Action afterDraw)
+    private sealed class FirstDrawListener(
+        Android.Views.View view,
+        Android.Views.ViewTreeObserver observer,
+        Action afterDraw)
         : Java.Lang.Object, Android.Views.ViewTreeObserver.IOnDrawListener
     {
         private int _fired;
+        private int _removed;
 
         public void OnDraw()
         {
@@ -644,19 +661,34 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
             // View.Post executes after the drawing traversal has returned.
             view.Post(() =>
             {
-                if (view.ViewTreeObserver is { IsAlive: true } observer)
-                    observer.RemoveOnDrawListener(this);
+                Remove();
                 afterDraw();
             });
         }
+
+        public void Detach()
+        {
+            Interlocked.Exchange(ref _fired, 1);
+            Remove();
+        }
+
+        private void Remove()
+        {
+            if (Interlocked.Exchange(ref _removed, 1) != 0) return;
+            try
+            {
+                if (observer.IsAlive) observer.RemoveOnDrawListener(this);
+            }
+            catch (Java.Lang.IllegalStateException) { }
+        }
     }
 
-    private async Task RunAfterFirstFrameAsync(string name, Action action)
+    private async Task RunAfterFirstFrameAsync(string name, Action action, int generation)
     {
         await Task.Yield();
-        if (!_isAppearing)
+        if (!_isAppearing || generation != Volatile.Read(ref _appearanceGeneration))
         {
-            App.Trace($"HomePage deferred {name} skipped: page is no longer visible");
+            App.Trace($"HomePage deferred {name} skipped: appearance is no longer current");
             return;
         }
 
@@ -692,6 +724,9 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
         base.OnDisappearing();
         MusicMenu.Leave(MusicPlace.Home);
         _isAppearing = false;
+        Interlocked.Increment(ref _appearanceGeneration);
+        foreach (var listener in _firstDrawListeners.ToArray()) listener.Detach();
+        _firstDrawListeners.Clear();
         _secondClaim?.Release();
         if (_eventsSubscribed)
         {

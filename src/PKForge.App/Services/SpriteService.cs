@@ -173,12 +173,17 @@ public sealed class SpriteService : ISpriteService
             SKBitmap? bitmap = null;
             try
             {
-                await using var stream = await FileSystem.OpenAppPackageFileAsync($"balls/_ball{ball}.png").ConfigureAwait(false);
-                bitmap = AppBitmapDecoder.Decode(stream);
+                await DecodeGate.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    await using var stream = await FileSystem.OpenAppPackageFileAsync($"balls/_ball{ball}.png").ConfigureAwait(false);
+                    bitmap = AppBitmapDecoder.Decode(stream);
+                }
+                finally { DecodeGate.Release(); }
             }
-            catch
+            catch (Exception error) when (error is not OutOfMemoryException)
             {
-                // Unknown ball id: cache the null so we don't retry forever.
+                // Unknown ball id or unreadable art: cache the null so we don't retry forever.
             }
             lock (_gate)
             {
@@ -311,8 +316,13 @@ public sealed class SpriteService : ISpriteService
                     await NetworkGate.WaitAsync().ConfigureAwait(false);
                     try { await DownloadToDiskAsync(VersionsBase + path, diskPath, CancellationToken.None).ConfigureAwait(false); }
                     finally { NetworkGate.Release(); }
-                    using var decoded = AppBitmapDecoder.Decode(diskPath);
-                    bitmap = decoded is null ? null : TrimToOpaque(decoded);
+                    await DecodeGate.WaitAsync().ConfigureAwait(false);
+                    try
+                    {
+                        using var decoded = AppBitmapDecoder.Decode(diskPath);
+                        bitmap = decoded is null ? null : TrimToOpaque(decoded);
+                    }
+                    finally { DecodeGate.Release(); }
                 }
             }
             catch (HttpRequestException error) when (error.StatusCode == System.Net.HttpStatusCode.NotFound)
@@ -464,11 +474,16 @@ public sealed class SpriteService : ISpriteService
             SKBitmap? bitmap = null;
             try
             {
-                await using var stream = await FileSystem.OpenAppPackageFileAsync(ShowdownCatalog.IconSheetPath).ConfigureAwait(false);
-                bitmap = AppBitmapDecoder.Decode(stream);
-                // Read-only from here on: whatever draws from the sheet shares its pixels
-                // instead of copying all eight megabytes of it.
-                bitmap?.SetImmutable();
+                await DecodeGate.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    await using var stream = await FileSystem.OpenAppPackageFileAsync(ShowdownCatalog.IconSheetPath).ConfigureAwait(false);
+                    bitmap = AppBitmapDecoder.Decode(stream);
+                    // Read-only from here on: whatever draws from the sheet shares its pixels
+                    // instead of copying all eight megabytes of it.
+                    bitmap?.SetImmutable();
+                }
+                finally { DecodeGate.Release(); }
             }
             catch (Exception error) when (error is IOException or FileNotFoundException) { }
             Action[] waiting;
