@@ -94,7 +94,7 @@ public static class LiveParkWidget
             var path = System.IO.Path.Combine(PokeparkWidgetPublisher.Folder(context), System.IO.Path.GetFileName(name));
             SKBitmap? loaded = null;
             lock (PokeparkWidgetPublisher.FileLock)
-                if (File.Exists(path)) loaded = SKBitmap.Decode(path);
+                if (File.Exists(path)) loaded = AppBitmapDecoder.Decode(path);
             return sheets[name] = loaded;
         }
     }

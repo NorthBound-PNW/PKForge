@@ -47,7 +47,7 @@ internal static class GiftArt
         try
         {
             await using var stream = await FileSystem.OpenAppPackageFileAsync(path);
-            return SKBitmap.Decode(stream);
+            return AppBitmapDecoder.Decode(stream);
         }
         catch (Exception error) when (error is IOException or FileNotFoundException) { return null; }
     }
@@ -98,7 +98,7 @@ internal static class GiftArt
             var colour = SKColors.Transparent;
             try
             {
-                if (await ItemArt.GetAsync(name) is { } path && File.Exists(path) && SKBitmap.Decode(path) is { } read)
+                if (await ItemArt.GetAsync(name) is { } path && File.Exists(path) && AppBitmapDecoder.Decode(path) is { } read)
                 {
                     var bitmap = Small(read);
                     art = new GiftPicture(ImageOf(bitmap), Opaque(bitmap));
@@ -172,7 +172,7 @@ internal static class GiftArt
             {
                 if (await GameArt.GetIconAsync(game) is { } path)
                 {
-                    using var bitmap = SKBitmap.Decode(path);
+                    using var bitmap = AppBitmapDecoder.Decode(path);
                     if (bitmap is not null)
                     {
                         // The art's own black rounded border is cut off: the icon sits as a plain square.

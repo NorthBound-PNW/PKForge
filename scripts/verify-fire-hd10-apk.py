@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify an APK has the package and 32-bit ABI required by Fire HD 10 (2017)."""
+"""Verify the APK is built only for the Fire HD 10 (2017) 32-bit Android userspace."""
 import re
 import struct
 import sys
@@ -82,7 +82,10 @@ def verify(path):
         if package != "org.pkforge.app" and not diagnostic_package:
             raise ValueError(f"Unexpected package: {package}")
         if not isinstance(minimum, int) or minimum != 22: raise ValueError(f"minSdkVersion must be exactly 22 for Fire OS 5, got {minimum}")
-        specs = {"armeabi-v7a": (1, 40), "arm64-v8a": (2, 183)}
+        specs = {"armeabi-v7a": (1, 40)}
+        packaged_abis = {name.split("/")[1] for name in names if name.startswith("lib/") and len(name.split("/")) > 2}
+        if packaged_abis != {"armeabi-v7a"}:
+            raise ValueError(f"This device-only build must contain only armeabi-v7a native libraries, got {sorted(packaged_abis)}")
         sets = {}
         assembly_stores_by_abi = {}
         for abi, (klass, machine) in specs.items():
@@ -145,11 +148,9 @@ def verify(path):
                 raise ValueError(f"Managed assembly DLLs must be stored uncompressed: {compressed_dlls[:20]}")
             assembly_mode = f"{len(dll_entries)} individually embedded DLLs (uncompressed)"
 
-        if sets["armeabi-v7a"] != sets["arm64-v8a"]:
-            raise ValueError("ARMv7 and ARM64 non-assembly native library sets do not match")
     print(f"APK verified: {package}; minSdk={minimum}; targetSdk={target}; largeHeap=true")
     print(f"Managed payload verified: {assembly_mode}")
-    print(f"Native ABI payload verified: {len(sets['armeabi-v7a'])} shared libraries per ABI; all ABI entries are uncompressed")
+    print(f"Native ABI payload verified: {len(sets['armeabi-v7a'])} shared libraries for armeabi-v7a; all entries are uncompressed")
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:

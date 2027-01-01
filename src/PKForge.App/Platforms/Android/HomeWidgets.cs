@@ -152,7 +152,7 @@ public static class HomeWidgetStore
     public static SKBitmap? LoadSprite(string path)
     {
         lock (FileLock)
-            return File.Exists(path) ? SKBitmap.Decode(path) : null;
+            return File.Exists(path) ? AppBitmapDecoder.Decode(path) : null;
     }
 
     public static void SaveSprite(string path, SKBitmap bitmap)
@@ -511,7 +511,7 @@ public static class HomeWidgets
                 var path = System.IO.Path.Combine(PokeparkWidgetPublisher.Folder(context), System.IO.Path.GetFileName(name));
                 SKBitmap? loaded = null;
                 lock (PokeparkWidgetPublisher.FileLock)
-                    if (File.Exists(path)) loaded = SKBitmap.Decode(path);
+                    if (File.Exists(path)) loaded = AppBitmapDecoder.Decode(path);
                 return sprites[name] = loaded;
             }, WidgetFont.Face(context));
             return new WidgetPicture([bitmap], 4000, "Poképark");

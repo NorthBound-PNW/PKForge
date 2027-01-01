@@ -85,7 +85,7 @@ public static class PksmIcons
             }
             else
             {
-                using var bmp = SKBitmap.Decode(raw);
+                using var bmp = AppBitmapDecoder.Decode(raw);
                 using var canvas = new SKCanvas(bmp);
                 using var paint = new SKPaint { Color = color.Value, BlendMode = SKBlendMode.SrcIn };
                 canvas.DrawRect(0, 0, bmp.Width, bmp.Height, paint);

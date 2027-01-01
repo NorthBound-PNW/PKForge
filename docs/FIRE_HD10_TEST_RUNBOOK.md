@@ -27,7 +27,7 @@ After a successful GitHub Actions build, download the self-contained Diagnostic 
 
 For this API 22 tablet, the Android project explicitly pins D8 and Java desugaring. .NET 10 still supports API 21, but its current guidance recommends API 24 to avoid certain Java default-interface-method runtime failures on older Android releases. API 22 is therefore a below-recommendation compatibility target, not one that the manifest or build alone can certify; the physical startup check below is mandatory.
 
-The current diagnostic build also sets `AndroidEnableMarshalMethods=false` **only for the diagnostic configuration**. Microsoft's .NET 10 release notes describe Android marshal-method startup hangs and recommend testing with this setting disabled. The PR artifact therefore tests that specific runtime path; this does not change production/release settings or prove the cause until the tablet is launched and the result is observed.
+The project explicitly pins `AndroidEnableMarshalMethods=false` for this one-device build profile. Treat it as a reproducible configuration setting, not a proven startup fix.
 
 ```powershell
 aapt dump badging .\PKForge.apk | Select-String "sdkVersion|targetSdkVersion|native-code|package"
@@ -37,10 +37,10 @@ apkanalyzer manifest target-sdk .\PKForge.apk
 
 Acceptance:
 - minSdkVersion is 22 or lower.
-- native-code includes armeabi-v7a.
-- the APK includes required native libraries for armeabi-v7a (especially SkiaSharp/HarfBuzz) and does not contain arm64-only native dependencies on the 32-bit process path.
+- native-code includes `armeabi-v7a` only; `arm64-v8a` must be absent.
+- the APK includes the required native libraries for `armeabi-v7a` (especially SkiaSharp/HarfBuzz).
 - managed assemblies are embedded either as a per-ABI assembly-store DSO or as individual DLLs under `assemblies/`; they are not left only in a Fast Deployment override directory.
-- all APK entries under `lib/<abi>/` are ZIP-stored (uncompressed), and individual `assemblies/*.dll` files are also uncompressed when that layout is used.
+- all APK entries under `lib/armeabi-v7a/` are ZIP-stored (uncompressed), and individual `assemblies/*.dll` files are also uncompressed when that layout is used.
 - merged manifest has no unexpected required hardware features or permissions.
 - record APK SHA-256: `Get-FileHash .\PKForge.apk -Algorithm SHA256`.
 
@@ -189,7 +189,7 @@ The Bag and Item Bank can request optional item art, lore, and descriptions from
 
 ## 10. Automated APK compatibility gate
 
-The repository includes `scripts/verify-fire-hd10-apk.py`. CI runs it after building and locating the Diagnostic Debug APK, before artifact upload. It parses the APK's binary Android manifest and checks minSdk, native ABI folders, required MAUI/SkiaSharp libraries, ELF class/machine, matching non-assembly native library name sets, embedded managed assemblies (per-ABI store DSOs or the individual Mono DLL layout), and uncompressed storage for every file under each `lib/<abi>/` folder. Individual DLL entries are also required to be uncompressed.
+The repository includes `scripts/verify-fire-hd10-apk.py`. CI runs it after building and locating the Diagnostic Debug APK, before artifact upload. It parses the APK's binary Android manifest and checks minSdk, requires `armeabi-v7a` only (rejecting ARM64), validates required MAUI/SkiaSharp libraries and ELF class/machine, checks the embedded managed assembly store or individual Mono DLLs, and requires every native library entry and individual managed DLL to be stored uncompressed. CI also runs `scripts/verify-fire-hd10-source.py` to reject direct Skia decoder calls outside `AppBitmapDecoder` in the app/Chrome source.
 
 To rerun on Windows (Python 3 required):
 
@@ -211,34 +211,19 @@ Manual core-install instructions: https://docs.libretro.com/guides/download-core
 For the intended games, keep the existing gpSP first for FireRed/Emerald; mGBA is an alternative 32-bit GBA core if desired. For HeartGold, Platinum, Black and Black 2, start with DeSmuME 2015 and test the physical device before committing the playthrough to it. DeSmuME can also be tried if performance or compatibility requires it. These are compatible ABI candidates, not performance-verified on the Fire tablet.
 
 
-## 12. Fire HD 10 HomePage key-art startup trace
+## 12. Fire HD 10 image-decoder and first-frame policy
 
-The Home page's pixel-key artwork is decorative; it is not needed for save editing. On KFSUWI / Fire OS 5.7.1.0 / Android API 22, two decoder paths were physically observed to stall: first `SKBitmap.Decode(Stream)`, then `SKBitmap.Decode(byte[])`. The packaged asset opened and the managed buffer completed (237 bytes) before the second stall. Both source PNGs pass independent host-side PNG structure/CRC checks and decode outside the tablet.
+On KFSUWI / Fire OS 5.7.1.0 / Android API 22, the tablet previously stalled in both `SKBitmap.Decode(Stream)` and `SKBitmap.Decode(byte[])`. The encoded file opened and the managed byte buffer completed before Skia's decoder stalled; host-side PNG integrity checks passed and the observed process memory did not indicate exhaustion. This was not limited to the decorative Home key icons.
 
-The working branch therefore **does not call Skia's PNG decoder at all on Android API 21–22**. Footer keys use the existing MAUI text-label fallback; canvas-painted prompts draw a vector key plate and the actual glyph. Android API 23+ keeps the image-art path (with managed buffering before byte-array decode).
+The current source routes Android app and Chrome image decoding through the audited `PKForge.App.AppBitmapDecoder` boundary. On Android it uses platform `BitmapFactory`, samples images above the configured pixel ceiling before allocation, reads Android pixels with `Bitmap.getPixels`, and copies the un-premultiplied ARGB values into a Skia BGRA/un-premultiplied bitmap. CI rejects direct calls to `SKBitmap.Decode`, `SKImage.FromEncodedData`, and `SKCodec.Create` outside the helper. The earlier key-art-only fallback notes below are historical; sprites, wallpapers, item/gift art, eggs, Poképark images, previews and widget images are now routed through the central path.
 
-After installing the newest diagnostic APK, capture only the startup markers:
+Home startup also follows a strict first-frame rule:
+- Initial save scanning and optional Poképark warm-up begin after the first Home frame.
+- Optional folder/achievement services and sprite-add-on discovery are started after the first frame.
+- Secondary-display service resolution and the native `DisplayManager` availability probe run after the first frame.
+- Poképark page prebuild starts after the first frame.
 
-```bat
-adb logcat -c
-adb shell am force-stop <package-id>
-adb shell monkey -p <package-id> 1
-timeout /t 20
-adb logcat -d -v time | findstr /i "PKForgeBoot Kit.KeyImage Kit.GlyphKey"
-```
-
-On API 21–22, the expected key-control progression is:
-
-1. One-time marker: `Kit.KeyImage: Skia PNG decoding disabled on Android API below 23; using glyph fallback`.
-2. `Kit.GlyphKey -: KeysOf done (0 images)`.
-3. `HomePage filter GlyphKey done`.
-4. Subsequent HomePage constructor/startup markers.
-
-Do **not** expect `package open done`, `package buffer done`, or `bitmap decode done` on API 21–22: the compatibility guard intentionally skips all of those operations. The marker `KeysOf done (0 images)` is the expected text-fallback path, not a failure. Painted prompts use the vector key fallback when they render.
-
-Interpret the last marker observed. If startup still stops after the API 21–22 fallback marker, the PNG decoder is no longer the blocking operation; investigate the next operation indicated by the log. On API 23+, the package-open/buffer/decode markers remain relevant.
-
-The next physical launch must reach the usable Home page. This key-art fix alone does not certify API 22 runtime compatibility. Offline save editing, SAF access, backup/restore, memory/performance, and disposable GBA/DS save round-trips remain separate acceptance tests.
+These are source-level safeguards, not proof of physical acceptance. The APK must still cold-launch on the actual tablet and pass the offline, SAF, memory, and disposable-save checks below.
 
 
 ## 13. Fire HD 10 status-strip startup trace — 2027-01-01

@@ -11,7 +11,6 @@ namespace PKForge.App;
 
 public static class MauiProgram
 {
-    private static int _eggPngFallbackLogged;
     public static MauiApp CreateMauiApp()
     {
         // First thing: every crash from here on leaves a report the player can share.
@@ -25,25 +24,16 @@ public static class MauiProgram
         Views.PixelButtons.Register();
         Views.InPlaceTyping.Register();
 #endif
-        // The artist's egg frames, read from the package the first time a painter asks for one.
+        // The artist's tiny egg frames use the same Android-native decode path as every other image.
         PKForge.Chrome.EggSprite.Load = frame =>
         {
-#if ANDROID
-            // Egg art is decorative. Do not enter the Skia PNG decoder on Android API 21-22.
-            if (!OperatingSystem.IsAndroidVersionAtLeast(23))
-            {
-                if (System.Threading.Interlocked.Exchange(ref _eggPngFallbackLogged, 1) == 0)
-                    App.Trace("EggSprite.Load: Skia PNG decoding disabled on Android API below 23");
-                return null;
-            }
-#endif
             try
             {
                 using var stream = FileSystem.OpenAppPackageFileAsync($"ui/egg/egg-{frame}.png").GetAwaiter().GetResult();
-                using var bitmap = SkiaSharp.SKBitmap.Decode(stream);
+                using var bitmap = AppBitmapDecoder.Decode(stream, maxPixels: 4096);
                 return bitmap is null ? null : SkiaSharp.SKImage.FromBitmap(bitmap);
             }
-            catch (Exception) { return null; } // a missing frame draws nothing
+            catch (Exception error) when (error is not OutOfMemoryException) { return null; } // missing/unreadable art draws nothing
         };
         builder.UseMauiApp<App>().UseSkiaSharp()
             .ConfigureFonts(fonts =>

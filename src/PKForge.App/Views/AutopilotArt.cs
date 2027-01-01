@@ -55,7 +55,7 @@ public static class AutopilotArt
             SKBitmap? decoded = null;
             try
             {
-                if (await find(artLabel).ConfigureAwait(false) is { } path) decoded = SKBitmap.Decode(path);
+                if (await find(artLabel).ConfigureAwait(false) is { } path) decoded = AppBitmapDecoder.Decode(path);
                 // Its image then shares the pixels instead of copying them.
                 decoded?.SetImmutable();
             }
@@ -91,9 +91,9 @@ public static class AutopilotArt
             {
                 // A raw PKSM asset with its authored colors (checkboxes).
                 using var stream = FileSystem.OpenAppPackageFileAsync($"ui/pksm/{name[3..]}").GetAwaiter().GetResult();
-                bitmap = SKBitmap.Decode(stream);
+                bitmap = AppBitmapDecoder.Decode(stream);
             }
-            else bitmap = SKBitmap.Decode(PksmIcons.GetPng(name, tint));
+            else bitmap = AppBitmapDecoder.Decode(PksmIcons.GetPng(name, tint));
             bitmap?.SetImmutable();
         }
         catch { bitmap = null; }

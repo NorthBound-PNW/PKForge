@@ -39,7 +39,7 @@ public static class GameIcons
     {
         try
         {
-            using var whole = SKBitmap.Decode(path);
+            using var whole = AppBitmapDecoder.Decode(path);
             if (whole is null) return null;
             var k = Math.Min(1f, Side / (float)Math.Max(whole.Width, whole.Height));
             if (k >= 1) return SKImage.FromBitmap(whole);

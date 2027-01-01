@@ -174,7 +174,7 @@ public sealed class SpriteService : ISpriteService
             try
             {
                 await using var stream = await FileSystem.OpenAppPackageFileAsync($"balls/_ball{ball}.png").ConfigureAwait(false);
-                bitmap = SKBitmap.Decode(stream);
+                bitmap = AppBitmapDecoder.Decode(stream);
             }
             catch
             {
@@ -311,7 +311,7 @@ public sealed class SpriteService : ISpriteService
                     await NetworkGate.WaitAsync().ConfigureAwait(false);
                     try { await DownloadToDiskAsync(VersionsBase + path, diskPath, CancellationToken.None).ConfigureAwait(false); }
                     finally { NetworkGate.Release(); }
-                    using var decoded = SKBitmap.Decode(diskPath);
+                    using var decoded = AppBitmapDecoder.Decode(diskPath);
                     bitmap = decoded is null ? null : TrimToOpaque(decoded);
                 }
             }
@@ -358,7 +358,7 @@ public sealed class SpriteService : ISpriteService
             try
             {
                 await using var stream = await FileSystem.OpenAppPackageFileAsync(path).ConfigureAwait(false);
-                using var decoded = SKBitmap.Decode(stream);
+                using var decoded = AppBitmapDecoder.Decode(stream);
                 bitmap = decoded is null ? null : TrimToOpaque(decoded);
             }
             catch (Exception error) when (error is IOException or FileNotFoundException) { }
@@ -416,7 +416,7 @@ public sealed class SpriteService : ISpriteService
                     try
                     {
                         await using var stream = await FileSystem.OpenAppPackageFileAsync(path).ConfigureAwait(false);
-                        using var decoded = SKBitmap.Decode(stream);
+                        using var decoded = AppBitmapDecoder.Decode(stream);
                         // Faint edge pixels (alpha 16 and under) would skew the fit to the icon.
                         if (decoded is not null) bitmap = TrimToOpaque(decoded, 16);
                         break;
@@ -465,7 +465,7 @@ public sealed class SpriteService : ISpriteService
             try
             {
                 await using var stream = await FileSystem.OpenAppPackageFileAsync(ShowdownCatalog.IconSheetPath).ConfigureAwait(false);
-                bitmap = SKBitmap.Decode(stream);
+                bitmap = AppBitmapDecoder.Decode(stream);
                 // Read-only from here on: whatever draws from the sheet shares its pixels
                 // instead of copying all eight megabytes of it.
                 bitmap?.SetImmutable();
@@ -513,7 +513,7 @@ public sealed class SpriteService : ISpriteService
         {
             SKBitmap? bitmap = null;
             await DecodeGate.WaitAsync().ConfigureAwait(false);
-            try { bitmap = SKBitmap.Decode(file); }
+            try { bitmap = AppBitmapDecoder.Decode(file); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
             finally { DecodeGate.Release(); }
             lock (_gate)
@@ -565,7 +565,7 @@ public sealed class SpriteService : ISpriteService
             try
             {
                 await using var stream = await FileSystem.OpenAppPackageFileAsync(candidate.Path).ConfigureAwait(false);
-                return TrimTransparentMargins(SKBitmap.Decode(stream));
+                return TrimTransparentMargins(AppBitmapDecoder.Decode(stream));
             }
             catch (FileNotFoundException)
             {

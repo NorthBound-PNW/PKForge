@@ -95,7 +95,7 @@ public sealed partial class SpritePackScreen : IPadHandler
 
         async Task LoadAsync()
         {
-            if (await ItemArt.GetAsync(name) is not { } path || await Task.Run(() => SKBitmap.Decode(path) is { } read ? SKImage.FromBitmap(GiftArt.Small(read)) : null) is not { } picture) return;
+            if (await ItemArt.GetAsync(name) is not { } path || await Task.Run(() => AppBitmapDecoder.Decode(path) is { } read ? SKImage.FromBitmap(GiftArt.Small(read)) : null) is not { } picture) return;
             _items[name] = picture;
             Redraw();
         }

@@ -13,13 +13,13 @@
     <ApplicationVersion>332</ApplicationVersion>
     <ApplicationDisplayVersion>3.3.2</ApplicationDisplayVersion>
     <!-- Fire HD 10 (2017) runs a 32-bit Android userspace (armeabi-v7a) despite its 64-bit SoC. -->
-    <RuntimeIdentifiers>android-arm;android-arm64</RuntimeIdentifiers>
-    <!-- Fire OS 5 is API 22. Keep this tablet installable while staying above API 21;
-         D8/desugaring are explicit because current .NET 10 templates recommend API 24. -->
+    <RuntimeIdentifiers>android-arm</RuntimeIdentifiers>
+    <!-- This is a single-device appliance build: only the tablet's 32-bit ARM userspace is packaged.
+         Fire OS 5 is API 22; D8/desugaring are pinned for the legacy Java runtime. -->
     <SupportedOSPlatformVersion>22.0</SupportedOSPlatformVersion>
     <AndroidDexTool>d8</AndroidDexTool>
     <AndroidEnableDesugar>true</AndroidEnableDesugar>
-    <!-- .NET 10 enables marshal methods by default; this path can hang during startup on older Android devices. -->
+    <!-- Keep the conservative JNI registration path explicit for repeatable legacy-device builds. -->
     <AndroidEnableMarshalMethods>false</AndroidEnableMarshalMethods>
     <!-- The music is read straight from the APK, which needs it stored, not compressed. -->
     <AndroidStoreUncompressedFileExtensions>.ogg;$(AndroidStoreUncompressedFileExtensions)</AndroidStoreUncompressedFileExtensions>

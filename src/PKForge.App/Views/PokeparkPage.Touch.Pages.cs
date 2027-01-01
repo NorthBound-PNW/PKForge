@@ -263,7 +263,7 @@ public sealed partial class PokeparkPage
                 "walker" => Resource.Drawable.walker_widget_preview_image, "egg" => Resource.Drawable.egg_widget_preview_image, _ => Resource.Drawable.live_park_widget_preview_image,
             };
             using var stream = Android.App.Application.Context.Resources?.OpenRawResource(id);
-            using var bitmap = stream is null ? null : SKBitmap.Decode(stream);
+            using var bitmap = stream is null ? null : AppBitmapDecoder.Decode(stream);
             return bitmap is null ? null : SKImage.FromBitmap(bitmap);
         }
         catch (Exception error) when (error is IOException or Android.Content.Res.Resources.NotFoundException) { AppLog.Warn("pokepark", error.Message); return null; }

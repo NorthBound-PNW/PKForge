@@ -40,6 +40,8 @@ jobs:
         run: |
           dotnet test tests/PKForge.Domain.Tests/PKForge.Domain.Tests.csproj --no-restore --configuration Release
           dotnet test tests/PKForge.Engine.Tests/PKForge.Engine.Tests.csproj --no-restore --configuration Release
+      - name: Verify Android source uses the Fire HD 10 image decoder
+        run: python3 scripts/verify-fire-hd10-source.py
       - name: Decode permanent release signing key
         if: github.ref_type == 'tag'
         env:

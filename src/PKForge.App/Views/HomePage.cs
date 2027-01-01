@@ -405,12 +405,20 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
         if (!setup)
             QueueAfterFirstFrame("crash offer", () => _crashOffer = OfferCrashOnceAsync());
 
-        var spriteDownloader = IPlatformApplication.Current?.Services.GetService<SpritePackDownloader>();
-        if (spriteDownloader is not null)
+        QueueAfterFirstFrame("optional sprite add-on check", () =>
         {
+            var spriteDownloader = IPlatformApplication.Current?.Services.GetService<SpritePackDownloader>();
+            if (spriteDownloader is null) return;
             App.Trace("HomePage optional sprite fetch queued off the UI thread");
-            _ = Task.Run(async () => await spriteDownloader.FetchAddOnsQuietlyAsync().ConfigureAwait(false));
-        }
+            _ = Task.Run(async () =>
+            {
+                try { await spriteDownloader.FetchAddOnsQuietlyAsync().ConfigureAwait(false); }
+                catch (Exception error) when (error is not OutOfMemoryException)
+                {
+                    AppLog.Warn("sprites", $"Optional sprite add-on check failed: {error.Message}");
+                }
+            });
+        });
         // The lower screen shows the shelf's highlighted game while Home is in front.
         // Resolving the display route and activating a native secondary display are optional:
         // do them only after Home has yielded its first frame.
@@ -426,29 +434,15 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
             _viewModel.NoticeRaised += _toast.Show;
             _viewModel.PropertyChanged += OnViewModelChanged;
             _eventsSubscribed = true;
-            // The PKForge folder syncs once per launch (after the first scan, below), then on resume and
-            // after data writes: coming back to Home (from the boxes, the Bank, the park) is neither.
-            App.Trace("HomePage PkforgeFolder.Start enter");
-            IPlatformApplication.Current?.Services.GetService<PkforgeFolder>()?.Start();
-            App.Trace("HomePage PkforgeFolder.Start done");
-            // The achievements wake 5 s later, in the background: Home's first frame never waits for them.
-            App.Trace("HomePage AchievementService lookup enter");
-            if (AchievementService.Current is { } achievements)
-            {
-                AchievementNotices.Attach(achievements);
-                achievements.Store.Changed += CountAchievements;
-                App.Trace("HomePage AchievementService.Start enter");
-                achievements.Start();
-                App.Trace("HomePage AchievementService.Start done");
-            }
+            // Only subscriptions and the visible layout belong before Home's first frame.
+            // Optional services are resolved and started after the first draw.
             App.Trace("HomePage HomeNews subscribe enter");
             HomeNews.Changed += OnNewsChanged;
             App.Trace("HomePage WakeTouch enter");
             WakeTouch();
             App.Trace("HomePage WakeTouch done");
-            App.Trace("HomePage CountAchievements queue enter");
-            CountAchievements();
-            App.Trace("HomePage CountAchievements queue done");
+            App.Trace("HomePage home background services queued");
+            QueueAfterFirstFrame("home background services", StartHomeBackgroundServices);
         }
         else
         {
@@ -464,35 +458,13 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
         QueueAfterFirstFrame("gamepad routing", () =>
             IPlatformApplication.Current?.Services.GetService<GamepadRouter>()?.Push(this));
         // Scan once per launch; coming back from the box must not trigger a re-walk.
+        // It is deliberately started after the first frame, so SAF/provider work can never
+        // keep the Android splash screen over an otherwise-ready Home page.
         if (!_scannedOnce)
         {
             _scannedOnce = true;
-            // The shelf's scan goes first, alone. The park's warm-up waits for it and runs on the
-            // pool: its service brings the Bank, whose index (one JSON file for every banked
-            // Pokémon) is read when first asked for. On the UI thread it held Home's first frame
-            // back; beside the scan it slowed the shelf down.
-            App.Trace("HomePage initial save scan enter");
-            var services = IPlatformApplication.Current?.Services;
-            var scan = _viewModel.RescanCommand.ExecuteAsync(null);
-            App.Trace("HomePage initial save scan queued");
-            if (services is not null)
-            {
-                // The folder's sync reads the Bank and asks the same storage as the scan: after it too,
-                // unless a linked folder doesn't answer.
-                _ = Task.WhenAny(scan, Task.Delay(TimeSpan.FromSeconds(30))).ContinueWith(_ => services.GetService<PkforgeFolder>()?.RequestSync(TimeSpan.Zero),
-                    CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
-                _parkWarm = scan.ContinueWith(_ =>
-                {
-                    WarmFirstSave();
-                    var parkWatch = System.Diagnostics.Stopwatch.StartNew();
-                    if (services.GetService<PokeparkService>() is not { } park) return;
-                    PerfTrace.Log("start.park-service-resolve", parkWatch);
-                    park.EnsureInitialized();
-                    HabitatCatalog.Warm(park.LoadRoster().Select(mon => (mon.Species, mon.Form)));
-                    PerfTrace.Log("start.park-warm", parkWatch);
-                    GameArt.SweepOldCopies();
-                }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
-            }
+            App.Trace("HomePage initial save scan deferred until first frame");
+            QueueAfterFirstFrame("initial save scan", StartInitialSaveScan);
         }
         // Until the setup is over nothing else asks anything.
         App.Trace("HomePage initial scan setup block done");
@@ -505,22 +477,42 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
                 App.Trace($"HomePage SetupWizard.Meet done: shown={shown}");
             });
         }
-        var host = IPlatformApplication.Current?.Services.GetService<ISecondaryDisplayHost>();
-        if (host is AndroidSecondaryDisplayHost { IsAvailable: true } lower)
-            QueueAfterFirstFrame("secondary display", lower.ShowSoon);
-        if (_parkPage is null)
+        // This service probes DisplayManager from its IsAvailable property. Even that
+        // optional native query is deferred until Home has had a chance to draw.
+        QueueAfterFirstFrame("secondary display", () =>
         {
-            App.Trace("HomePage park prebuild queued");
+            App.Trace("HomePage secondary display service lookup enter");
+            var host = IPlatformApplication.Current?.Services.GetService<ISecondaryDisplayHost>();
+            App.Trace($"HomePage secondary display service lookup done: {host?.GetType().Name ?? "none"}");
+            if (host is AndroidSecondaryDisplayHost lower)
+            {
+                App.Trace("HomePage secondary display availability check enter");
+                var available = lower.IsAvailable;
+                App.Trace($"HomePage secondary display availability check done: {available}");
+                if (available) lower.ShowSoon();
+            }
+        });
+        QueueAfterFirstFrame("park prebuild", () =>
+        {
+            if (_parkPage is not null) return;
+            App.Trace("HomePage park prebuild enter");
             _ = PrebuildParkAsync();
-        }
+            App.Trace("HomePage park prebuild task started");
+        });
 
         // Returning from Android's install-unknown-apps screen finishes an update the
         // user already accepted with YES. No second question, no manual Check for update.
-        if (_pendingAuthorizedUpdate is { } authorized && AppUpdateService.CanInstallUpdates())
+        if (_pendingAuthorizedUpdate is { } authorized)
         {
-            _pendingAuthorizedUpdate = null;
-            Dispatcher.DispatchAsync(async () => await InstallUpdateAsync(authorized));
-            return;
+            App.Trace("HomePage pending authorized update check enter");
+            var canInstall = AppUpdateService.CanInstallUpdates();
+            App.Trace($"HomePage pending authorized update check done: {canInstall}");
+            if (canInstall)
+            {
+                _pendingAuthorizedUpdate = null;
+                Dispatcher.DispatchAsync(async () => await InstallUpdateAsync(authorized));
+                return;
+            }
         }
 
         if (!setup && !_updateCheckQueued)
@@ -536,8 +528,68 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
                 catch (Exception error) when (error is not OutOfMemoryException) { AppLog.Error("update", "The update could not be offered", error); }
             });
         }
+        App.Trace("HomePage on-appearing performance trace enter");
         PerfTrace.Log("home.onappearing", appearingWatch);
+        App.Trace("HomePage on-appearing performance trace done");
         App.Trace("HomePage OnAppearing done");
+    }
+
+    private void StartHomeBackgroundServices()
+    {
+        App.Trace("HomePage PkforgeFolder.Start enter");
+        IPlatformApplication.Current?.Services.GetService<PkforgeFolder>()?.Start();
+        App.Trace("HomePage PkforgeFolder.Start done");
+
+        App.Trace("HomePage AchievementService lookup enter");
+        if (AchievementService.Current is { } achievements)
+        {
+            AchievementNotices.Attach(achievements);
+            achievements.Store.Changed += CountAchievements;
+            App.Trace("HomePage AchievementService.Start enter");
+            achievements.Start();
+            App.Trace("HomePage AchievementService.Start done");
+        }
+        App.Trace("HomePage CountAchievements queue enter");
+        CountAchievements();
+        App.Trace("HomePage CountAchievements queue done");
+    }
+
+    private void StartInitialSaveScan()
+    {
+        App.Trace("HomePage initial save scan enter");
+        var services = IPlatformApplication.Current?.Services;
+        var scan = _viewModel.RescanCommand.ExecuteAsync(null);
+        App.Trace("HomePage initial save scan queued");
+        if (services is null) return;
+
+        // Folder sync follows the first save scan, unless a linked provider does not answer.
+        _ = Task.WhenAny(scan, Task.Delay(TimeSpan.FromSeconds(30))).ContinueWith(_ =>
+        {
+            try { services.GetService<PkforgeFolder>()?.RequestSync(TimeSpan.Zero); }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                AppLog.Error("folder", "The launch sync could not be queued", error);
+            }
+        }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+
+        _parkWarm = scan.ContinueWith(_ =>
+        {
+            try
+            {
+                WarmFirstSave();
+                var parkWatch = System.Diagnostics.Stopwatch.StartNew();
+                if (services.GetService<PokeparkService>() is not { } park) return;
+                PerfTrace.Log("start.park-service-resolve", parkWatch);
+                park.EnsureInitialized();
+                HabitatCatalog.Warm(park.LoadRoster().Select(mon => (mon.Species, mon.Form)));
+                PerfTrace.Log("start.park-warm", parkWatch);
+                GameArt.SweepOldCopies();
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                AppLog.Error("startup", "The optional Poképark warm-up failed", error);
+            }
+        }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
     }
 
     /// <summary>Run optional native/UI work only after the page has yielded its first frame.</summary>

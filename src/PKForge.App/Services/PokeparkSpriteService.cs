@@ -336,13 +336,16 @@ public sealed class PokeparkSpriteService
         var durations = anim.Element("Durations")?.Elements("Duration").Select(d => Math.Clamp((int)d, 1, 600) * 1000 / 60).ToArray() ?? [];
         if (width is < 1 or > 512 || height is < 1 or > 512 || durations.Length is < 1 or > 64) return null;
         var png = await ReadAsync("sprite/" + sheet.Key, sheet.Directory, name + "-Anim.png", 4 * 1024 * 1024).ConfigureAwait(false);
-        using var data = SKData.CreateCopy(png);
-        using var codec = SKCodec.Create(data);
-        if (codec is null || codec.Info.Width != width * durations.Length ||
-            (codec.Info.Height != height && codec.Info.Height != height * 8) ||
-            (long)codec.Info.Width * codec.Info.Height > 1_048_576) return null;
-        var bitmap = SKBitmap.Decode(png);
-        if (bitmap is null) return null;
+        if (!AppBitmapDecoder.TryReadBounds(png, out var imageWidth, out var imageHeight)
+            || imageWidth != width * durations.Length
+            || (imageHeight != height && imageHeight != height * 8)
+            || (long)imageWidth * imageHeight > 1_048_576) return null;
+        var bitmap = AppBitmapDecoder.Decode(png, maxPixels: 1_048_576);
+        if (bitmap is null || bitmap.Width != imageWidth || bitmap.Height != imageHeight)
+        {
+            bitmap?.Dispose();
+            return null;
+        }
         var rows = bitmap.Height / height;
         var feet = new SKPoint[rows * durations.Length];
         Array.Fill(feet, new SKPoint(0, 4));
@@ -350,7 +353,7 @@ public sealed class PokeparkSpriteService
         {
             // PMD draws the shadow under the feet: its middle is where the Pokémon stands.
             var shadowPng = await ReadAsync("sprite/" + sheet.Key, sheet.Directory, name + "-Shadow.png", 1024 * 1024).ConfigureAwait(false);
-            using var shadow = SKBitmap.Decode(shadowPng);
+            using var shadow = AppBitmapDecoder.Decode(shadowPng, maxPixels: 1_048_576);
             if (shadow is not null && shadow.Width == bitmap.Width && shadow.Height == bitmap.Height)
             {
                 var pixels = shadow.Pixels;
@@ -383,7 +386,7 @@ public sealed class PokeparkSpriteService
             Directory.CreateDirectory(directory);
             Touch(CacheFolder(key));
             var png = await ReadAsync("portrait/" + key, directory, emotion + ".png", 64 * 1024).ConfigureAwait(false);
-            portrait = SKBitmap.Decode(png);
+            portrait = AppBitmapDecoder.Decode(png, maxPixels: 1_600);
             if (portrait is { Width: not 40 } or { Height: not 40 }) portrait = null;
             portrait?.SetImmutable();
         }

@@ -212,7 +212,7 @@ internal sealed partial class AchievementsScreen : IPadHandler
         try
         {
             using var stream = FileSystem.OpenAppPackageFileAsync($"ui/items/{name}.png").GetAwaiter().GetResult();
-            using var bitmap = SKBitmap.Decode(stream);
+            using var bitmap = AppBitmapDecoder.Decode(stream);
             if (bitmap is null) return null;
             var bounds = StoragePaint.OpaqueBounds(bitmap, new SKRectI(0, 0, bitmap.Width, bitmap.Height));
             using var whole = SKImage.FromBitmap(bitmap);

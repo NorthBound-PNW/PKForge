@@ -345,7 +345,7 @@ public sealed class PokeparkWidgetProvider : AppWidgetProvider
             var path = System.IO.Path.Combine(PokeparkWidgetPublisher.Folder(context), System.IO.Path.GetFileName(name));
             SKBitmap? loaded = null;
             lock (PokeparkWidgetPublisher.FileLock)
-                if (File.Exists(path)) loaded = SKBitmap.Decode(path);
+                if (File.Exists(path)) loaded = AppBitmapDecoder.Decode(path);
             return sprites[name] = loaded;
         }
     }

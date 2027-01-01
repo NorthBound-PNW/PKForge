@@ -5,9 +5,23 @@
 **Target:** Amazon Fire HD 10 (2017), Fire OS 5.7.1.0 / Android 5.1 (API 22), 2 GB RAM.  
 **Product requirement:** Fully usable offline on one device. No account, cloud dependency, remote database, second-device pairing, or mandatory network access.
 
+## Current device-only build profile — January 1, 2027
+
+This section supersedes older configuration/status notes below where they differ.
+
+- **Hardware:** Amazon Fire HD 10 (2017), KFSUWI, Fire OS 5.7.1.0 / Android 5.1.1 / API 22, 32-bit ARMv7 Android userspace, 2 GB RAM.
+- **Runtime/build:** .NET 10 MAUI on Mono; `SupportedOSPlatformVersion=22.0`; `RuntimeIdentifiers=android-arm` only. ARM64 is intentionally excluded because this tablet runs a 32-bit Android userspace.
+- **Java/runtime compatibility:** D8 and desugaring are pinned. `AndroidEnableMarshalMethods=false` remains explicit, but is not treated as a proven startup fix.
+- **Image decoding:** Android app and Chrome UI paths route image decoding through the app's `AppBitmapDecoder`. On Android this uses platform `BitmapFactory`, then copies Android's un-premultiplied ARGB pixels into a Skia BGRA/un-premultiplied bitmap. The default decoded-image limit is 8,388,608 pixels; larger images are sampled before allocation. CI scans app and Chrome source for direct Skia decode calls outside this helper.
+- **First frame:** initial save scanning, optional folder/achievement services, optional sprite-add-on discovery, secondary-display service resolution and availability probing, and Poképark prebuild are deferred until Home has had a chance to draw.
+- **Picker safety:** single- and multi-file Android document picks use independent task completions and cancellation registration. Pre-canceled tokens return canceled tasks without launching the Android picker; multi-file cancellation is honored.
+- **Current acceptance status:** a prior source revision passed Domain/Engine tests, Android packaging, and the then-current APK verifier, but that APK remained stuck on the physical tablet's splash screen. The consolidated changes in this revision still need a fresh CI run and physical launch. No successful device acceptance is claimed.
+
+The objective is a reliable personal appliance on this one tablet, not a broadly compatible Android release. Narrowing the APK to ARMv7 is intentional. Save integrity, user data, local storage, and offline operation remain non-negotiable.
+
 ## Acceptance criteria
 
-- [ ] APK installs and launches on the actual Fire HD 10 (2017), API 22 (branch now declares android-arm and min API 21; build/install still unverified).
+- [ ] APK installs and launches on the actual Fire HD 10 (2017), API 22 (current source profile: min API 22, ARMv7 only; consolidated build/install still unverified).
 - [ ] APK contains an ABI supported by the device's Android userspace; do not infer this from CPU instruction-set capability alone.
 - [ ] Save import, parsing, editing, backup/restore, and export work with Wi-Fi and mobile data disabled.
 - [ ] PKForge Bank and app-owned data remain local to the tablet.
@@ -18,12 +32,12 @@
 
 ## Initial confirmed source facts
 
-1. Amazon's official Fire HD 10 (2017, 7th Gen / KFSUWI) specification states: MediaTek MT8173 (64-bit CPU), **32-bit Android ABI**, Android 5.1/API 22, 2 GB RAM, default app heap 128 MB. The fork originally declared only `android-arm64`, which cannot match that userspace. The working branch now includes `android-arm;android-arm64` and explicitly sets `SupportedOSPlatformVersion=21.0`. Verify the exact installed ABI with ADB and inspect the built APK before calling this fixed.
+1. Amazon's official Fire HD 10 (2017, 7th Gen / KFSUWI) specification states: MediaTek MT8173 (64-bit CPU), **32-bit Android ABI**, Android 5.1/API 22, 2 GB RAM, default app heap 128 MB. The fork originally declared only `android-arm64`, which cannot match that userspace. The current source profile now includes only `android-arm` and explicitly sets `SupportedOSPlatformVersion=22.0`. The APK verifier rejects an ARM64 payload. The consolidated APK still needs CI and physical verification.
 2. The app already includes a substantial set of bundled assets and offline fallbacks. The app's normal save/edit path is local; online services must remain optional.
 3. The Android manifest includes optional network-state, coarse-location, step-counter, foreground-service, notification, and boot permissions. The base manifest excerpt does not declare `INTERNET`; inspect the merged manifest and dependency manifests before drawing conclusions about actual network permission.
 4. The Android save picker and folder picker use the Storage Access Framework and request persistable URI grants. The save writer explicitly fails closed when it cannot safely truncate/write and read back a save. This is safer than silently writing through an unsafe provider, but must be tested against Fire OS 5's document provider.
-5. The GitHub Actions workflow installs .NET 10.0.403 and MAUI Android, restores the solution, tests Domain and Engine, and builds an Android APK. The fork currently has no recorded Actions runs, so CI is not yet a demonstrated test gate.
-6. MAUI 10 still supports Android API 21+, but Microsoft recommends API 24 because Java default-interface desugaring can cause runtime crashes on older versions. API 22 is therefore technically within the supported floor but is a real compatibility risk requiring device testing. SkiaSharp's Android native assets include both armeabi-v7a and arm64-v8a; the complete transitive native dependency set still needs APK inspection. The device's 128 MB default heap also makes memory/performance testing important.
+5. The GitHub Actions workflow installs .NET 10.0.403 and MAUI Android, restores the solution, tests Domain and Engine, and builds an Android APK. Earlier Actions runs established the Domain/Engine/build/APK-verifier pipeline; those results predate the current consolidated changes, so the new head must pass CI again.
+6. MAUI 10 still supports Android API 21+, but Microsoft recommends API 24 because Java default-interface desugaring can cause runtime crashes on older versions. API 22 is therefore technically within the supported floor but is a real compatibility risk requiring device testing. The device-only APK is now intended to contain only armeabi-v7a native libraries; the updated verifier checks the complete set. The device's 128 MB default heap also makes memory/performance testing important.
 
 ## Upstream bug reports and source triage
 
@@ -38,7 +52,7 @@ The following are upstream issue reports. Status is based on the current fork's 
 | [#113](https://github.com/sofianeelhor/PKForge/issues/113) | Quetzal 0.9.1 shows species 1373, 1375, 1376 as unknown | Current Quetzal/Data/species.txt maps 1373→1020, 1375→1022, 1376→1023; mappings are present in the current baseline. | **Appears addressed in current source.** Added targeted mapping regression tests in this branch; test execution pending. |
 | [#112](https://github.com/sofianeelhor/PKForge/issues/112) | Gen III/IV TMs/HMs added out of numeric order | SaveEngineSession.SetItemCount currently sorts Gen III/IV TMHMs and Gen III berries after adding a new entry. | **Fix appears present in current baseline.** Added Gen III/IV pouch-order regression tests; test execution pending. Verify Item Bank withdrawals use this same writer (they currently do). |
 | [#102](https://github.com/sofianeelhor/PKForge/issues/102) | Gen II Hall of Fame not counted in Champion of Every Era achievement | HallOfFameService still does not expose/edit Gen II team records, but MuseumService.Read reads the SAV2 Beat Elite Four event flag (flag 68) and counts the playthrough as champion. MuseumServiceTests already cover Gold, Silver, Crystal, English, Japanese, Korean, and French cases. | **Achievement bug already addressed in current baseline.** Do not duplicate the fix. Full Gen II Hall of Fame team display/edit remains a separate unsupported feature. |
-| [#99](https://github.com/sofianeelhor/PKForge/issues/99) | 32-bit ARM Android devices cannot install arm64-only APK | Amazon confirms the target Fire HD 10 has a 32-bit Android ABI. Working branch now declares android-arm plus android-arm64 and min API 21. | **Configuration patched, build-unverified.** Confirm exact device ABI with ADB and inspect APK/native libraries. |
+| [#99](https://github.com/sofianeelhor/PKForge/issues/99) | 32-bit ARM Android devices cannot install arm64-only APK | Amazon confirms the target Fire HD 10 has a 32-bit Android ABI. Current source profile declares android-arm only and min API 22. | **Configuration patched, build-unverified.** Confirm exact device ABI with ADB and inspect APK/native libraries. |
 | [#111](https://github.com/sofianeelhor/PKForge/issues/111) and [#37](https://github.com/sofianeelhor/PKForge/issues/37) | Pizza Boy / Eden linked folders fail to discover saves | Pizza Boy scan did enumerate 16 files and attempted two candidates, but both were parser-rejected and cached; this is not a SAF folder enumeration failure. Eden's scanner currently tries only nand/user/save, user/save, and save subpaths; a custom root with main files directly under it is not handled. | **Not reproduced.** Need a copy of the rejected Blue save to distinguish unsupported/invalid format from stale cache; consider safe root-level Eden custom-folder support with a regression test. |
 | [#38](https://github.com/sofianeelhor/PKForge/issues/38) | Sprite pack downloads but animations do not display | Optional sprite pack and resolver path still need version/cache validation. | **Not reproduced.** Needs device/build details and installed-pack state. |
 | [#92](https://github.com/sofianeelhor/PKForge/issues/92) | Recharged Yellow not recognized | Current SaveParser.HackRoute includes Recharged Yellow and RomHackRoutingTests includes a Recharged Yellow fixture. | **Appears addressed in current baseline.** Keep existing routing test; no duplicate work planned unless CI fails or a new fixture contradicts it. |
@@ -90,7 +104,7 @@ These are source findings, not yet offline-device test results. The full audit s
 
 See the command-by-command [Fire HD 10 physical test runbook](FIRE_HD10_TEST_RUNBOOK.md) for device identification, APK inspection, installation, offline acceptance, SAF/save integrity, and evidence capture.
 
-1. Build Debug and Release APKs from the working branch with android-arm and android-arm64; record artifact hashes. Confirm the APK contains armeabi-v7a libraries and minSdkVersion <= 22.
+1. Build the device-only Debug APK for android-arm only; record its artifact hash. Confirm the APK contains armeabi-v7a libraries only and minSdkVersion=22.
 2. Inspect APK package metadata, minSdk, targetSdk, ABIs, merged manifest, and native libraries.
 3. Check Fire HD 10 (2017) device ABI via ADB; install the correct APK and capture install/runtime logs.
 4. Test core offline workflows with radios disabled.
@@ -284,7 +298,7 @@ The Fire HD 10 (2017) has 2 GB physical RAM and a small default application heap
 
 - The manifest now requests `android:largeHeap="true"` for the application. This asks Android for a larger Dalvik/ART heap limit; it is not a reservation, a guarantee that memory is available, or a substitute for releasing unused native bitmaps. The APK verifier checks the compiled binary manifest, so this setting cannot silently disappear from the delivered build.
 - `MainActivity.OnTrimMemory` now releases artwork caches starting at `TrimMemory.RunningLow`, rather than waiting until the app is already backgrounded. The signal is available on this tablet's API 22 (added in API 16). The art caches can be rebuilt from bundled assets and are registered with `ArtMemory`; save data and user-created files are not part of this release path.
-- The .NET 10 JNI marshal-method optimization is now disabled in the main Android project configuration, not only in diagnostic builds. This makes the production APK use the same conservative path exercised by diagnostics. Microsoft documents that .NET 10 enables marshal methods by default and that problems with this path can appear as startup hangs: https://learn.microsoft.com/dotnet/maui/whats-new/dotnet-10#marshal-methods-enabled-by-default.
+- The main Android project explicitly pins `AndroidEnableMarshalMethods=false`. This is retained for deterministic legacy-device builds; the setting is not treated as the confirmed cause of the splash freeze. Current .NET for Android build-property documentation lists this property as false by default.
 - The project now requires min API 22, matching Fire OS 5's baseline, with D8 and Java desugaring enabled. This is a deliberate compatibility exception: current .NET 10 MAUI templates recommend API 24 because desugaring/default-interface-method runtime crashes can occur below it. The project cannot raise min API to 24 while supporting this tablet. A successful CI build does not eliminate that residual physical-runtime risk.
 
 These settings improve the expected memory and startup compatibility envelope; they do not establish physical acceptance. Continue to verify startup, screen responsiveness, memory pressure while browsing large boxes, app/background return, SAF read/write and disposable-save round-trips on KFSUWI.

@@ -127,7 +127,7 @@ public static class WidgetFont
             using var bytes = new MemoryStream();
             stream.CopyTo(bytes);
             bytes.Position = 0;
-            return SKBitmap.Decode(bytes);
+            return AppBitmapDecoder.Decode(bytes);
         }
         catch (Exception ex) when (ex is IOException or Java.Lang.Exception) { return null; }
     }

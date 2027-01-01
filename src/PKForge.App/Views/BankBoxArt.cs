@@ -90,7 +90,7 @@ public static class BankBoxArt
             try
             {
                 await using var stream = await FileSystem.OpenAppPackageFileAsync($"wallpapers/{asset}.png").ConfigureAwait(false);
-                bitmap = SKBitmap.Decode(stream);
+                bitmap = AppBitmapDecoder.Decode(stream);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {

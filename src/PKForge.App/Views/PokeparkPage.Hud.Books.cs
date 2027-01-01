@@ -248,7 +248,7 @@ public sealed partial class PokeparkPage
                 SKImage? made = null;
                 try
                 {
-                    using var whole = SKBitmap.Decode(photo.Path);
+                    using var whole = AppBitmapDecoder.Decode(photo.Path);
                     if (whole is not null && thumb)
                     {
                         using var small = whole.Resize(new SKImageInfo(256, 256 * whole.Height / Math.Max(1, whole.Width)), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
