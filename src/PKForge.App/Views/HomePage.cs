@@ -1109,7 +1109,7 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
                 });
                 return Task.CompletedTask;
             })),
-            (new("Export all PKForge data", IconPath: "export", Detail: "One .zip backup; restore it here or elsewhere."), Stay(ExportAllDataAsync)),
+            (new("Export all PKForge data", IconPath: "export", Detail: "One .zip backup; import it here or elsewhere."), Stay(ExportAllDataAsync)),
             (new("Import PKForge data", IconPath: "import", Detail: "Added to what is here."), Stay(ImportDataAsync)),
         ];
     });
