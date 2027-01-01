@@ -479,3 +479,14 @@ Residual risk: .NET 10 MAUI recommends API 24 for new projects because Java defa
 ### Android lifecycle time-path follow-up
 
 A targeted scan found remaining local-time calls in Android widget and Pokéwalker service code, outside Home's first-frame path. Replaced widget calendar dates and rendering clocks with `DeviceTime.LocalDateTime`; changed persisted freshness/notification timestamps to `DateTimeOffset.UtcNow`. The affected code includes HomeWidgetStore day counts, partner/egg/park rendering, LiveParkWidget freshness/rendering and WalkerStepService instants. This closes those known Android callback paths; the subsequent build/test run must confirm the native helper references compile.
+
+### Expanded local-time audit and offset-preserving clock helper
+
+Added `DeviceTime.LocalDateTimeOffset`, using `CalendarField.ZoneOffset + CalendarField.DstOffset` with the calendar's local fields. This avoids .NET local-time-zone initialization on Android while preserving the actual current local UTC offset for user-visible timestamps and time-of-day simulation.
+
+The targeted audit covered all 19 Android platform C# files, the app entry point, Home/DsKit, and the service/ViewModel set. Remaining paths found were corrected by purpose:
+- local wall-clock semantics: Poképark social/news/wilds, Pokéwalker start, backup-history labels and save-library summaries;
+- UTC instants: weather freshness, daycare durations, box writes, step-service timestamps and widget freshness;
+- device-local filenames: data transfer archives and PKForge folder exports.
+
+The standard Poképark widget, live-park widget and Android widget date/mood/egg rendering now all use the native Android local calendar. Android folder-picker handling also now uses a local task source so a pre-canceled request returns safely without launching or dereferencing cleared picker state.
