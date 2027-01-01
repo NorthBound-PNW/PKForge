@@ -41,7 +41,7 @@ required_startup = (
     "ViewTreeObserver.IOnDrawListener",
     "observer.AddOnDrawListener(listener)",
     "view.Post(() =>",
-    "RunAfterFirstFrameAsync(name, action)",
+    "RunAfterFirstFrameAsync(name, action, generation)",
     'QueueAfterFirstFrame("secondary display"',
     'HomePage secondary display service lookup enter',
 )

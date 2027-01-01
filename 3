@@ -1,0 +1,8 @@
+undefined
+
+## 2027-01-01 follow-up: render thread and image-format review
+
+- Removed the synchronous GetAwaiter().GetResult() package-file open from the global EggSprite loader. EggSprite is used by numerous paint callbacks; a synchronous wait there could prevent the first frame from being rendered. Frames now load on a worker and notify weakly registered live Skia surfaces to repaint on the UI thread.
+- The item-placeholder PNG writer now uses ZLibStream for PNG IDAT data instead of raw DeflateStream.
+- Sprite Pack item sample images now have explicit bitmap/image ownership and closed-screen completion protection.
+- Updated the first-frame source guard to match the appearance-generation callback signature.

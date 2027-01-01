@@ -1,0 +1,7 @@
+undefined
+
+### Render-thread safety and generated image formats
+
+- Egg frames are now requested through an asynchronous cache. A paint callback receives the currently cached frame or returns immediately while a worker opens the packaged asset and decodes it. Completed frames trigger a UI-thread repaint of weakly registered active CPU/GPU Skia canvases. This removes the synchronous package-file wait from the first-draw path.
+- The item placeholder generator now emits zlib-wrapped DEFLATE data for PNG IDAT chunks using ZLibStream. This is required by the PNG format; raw DEFLATE output was not a valid IDAT zlib stream.
+- Sprite Pack item samples now dispose their decoded bitmaps after creating shared SKImages, release cached item SKImages on screen close, marshal cache updates to the UI thread, and discard images that finish after the screen closes.
