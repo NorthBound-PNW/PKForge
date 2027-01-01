@@ -388,3 +388,5 @@ Do not use the only copy of a save for write/restore testing.
 ## Packaged Fire HD 10 checks
 
 The final APK verifier must report `minSdk=22`, `largeHeap=true`, the embedded managed payload and both ARM ABI payloads, with all ABI libraries uncompressed. During large-box and dex navigation, confirm the tablet remains responsive with its 512-entry artwork-cache cap. Previously displayed art may be decoded again after eviction, but cache pressure must not cause a restart or affect saves.
+
+On the Fire HD 10, opening a large box or dex grid may populate art more gradually because only one SpriteService image decode runs at a time. Confirm scrolling/input stays responsive while the artwork fills in, and verify no out-of-memory restart or blank/incorrect sprite persists after the queue settles.
