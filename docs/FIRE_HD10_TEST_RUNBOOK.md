@@ -36,7 +36,7 @@ apkanalyzer manifest target-sdk .\PKForge.apk
 ```
 
 Acceptance:
-- minSdkVersion is 22 or lower.
+- minSdkVersion is exactly 22.
 - native-code includes `armeabi-v7a` only; `arm64-v8a` must be absent.
 - the APK includes the required native libraries for `armeabi-v7a` (especially SkiaSharp/HarfBuzz).
 - managed assemblies are embedded either as a per-ABI assembly-store DSO or as individual DLLs under `assemblies/`; they are not left only in a Fast Deployment override directory.
@@ -372,6 +372,8 @@ Do not use the only copy of a save for write/restore testing.
  
 ## Packaged Fire HD 10 checks
 
-The final APK verifier must report `minSdk=22`, `largeHeap=true`, the embedded managed payload and both ARM ABI payloads, with all ABI libraries uncompressed. During large-box and dex navigation, confirm the tablet remains responsive with its 512-entry artwork-cache cap. Previously displayed art may be decoded again after eviction, but cache pressure must not cause a restart or affect saves.
+The startup gate is appearance-scoped: navigate away during the first draw and return to Home; confirm the save scan still runs once and stale callbacks do not start duplicate background services. Diagnostic builds must not issue production release-update requests.
+
+The final APK verifier must report `minSdk=22`, `largeHeap=true`, the embedded managed payload and the ARMv7 (`armeabi-v7a`) native payload only, with all native libraries stored uncompressed. During large-box and dex navigation, confirm the tablet remains responsive with its 512-entry artwork-cache cap. Previously displayed art may be decoded again after eviction, but cache pressure must not cause a restart or affect saves.
 
 On the Fire HD 10, opening a large box or dex grid may populate art more gradually because only one SpriteService image decode runs at a time. Confirm scrolling/input stays responsive while the artwork fills in, and verify no out-of-memory restart or blank/incorrect sprite persists after the queue settles.

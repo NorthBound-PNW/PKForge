@@ -284,7 +284,7 @@ The Fire HD 10/API 22 has already stalled in Skia's PNG decoder on both a stream
 
 ### First-frame work
 
-HomePage now yields its first frame before starting optional music/autostart, crash-report prompts, Setup Wizard attachment, gamepad sound/routing and secondary-display startup. Optional sprite add-on checking starts on a worker thread. The save scan still begins at launch, but the busy timer no longer asks .NET to resolve local time.
+HomePage now yields its first frame before starting optional music/autostart, crash-report prompts, Setup Wizard attachment, gamepad sound/routing and secondary-display startup. Optional sprite add-on checking starts on a worker thread. The initial save scan is queued after the first rendered frame, so SAF/provider work cannot hold the splash screen over Home. The one-time scan claim is made only when the deferred callback actually starts, and each deferred callback is tied to the current Home appearance so a stale draw cannot suppress or duplicate work after navigation.
 
 One-time paint markers identify whether the first background, Home stage or Setup Wizard paint returned. OnAppearing markers bracket folder watcher setup, achievements, touch layout, scan launch, setup attachment, gamepad routing and secondary display. These are diagnostics, not proof of device runtime success.
 
@@ -320,7 +320,7 @@ This is a targeted scan of Android platform and launch/primary service paths, no
 
 ### Heap-aware sprite cache bound
 
-The general sprite cache now consults Android's `ActivityManager.LargeMemoryClass`. On a device with a large-heap class of 256 MB or less (the Fire HD 10 is documented at 256 MB), it keeps at most 512 decoded sprite entries; devices with a larger advertised large heap retain the 1,024-entry cap. This is a count bound rather than an exact byte budget, but it reduces accumulation on the known tablet and the memory-trim callback can clear it earlier. The APK verifier now requires minSdk 22 exactly and the compiled application manifest's `largeHeap=true` flag.
+The general sprite cache now consults Android's `ActivityManager.LargeMemoryClass`. On a device with a large-heap class of 256 MB or less (the Fire HD 10 is documented at 256 MB), it keeps at most 512 decoded sprite entries; devices with a larger advertised large heap retain the 1,024-entry cap. The Poképark animation cache additionally limits resident sheets and their combined decoded pixel count, limits portraits, serializes downloads more conservatively on the tablet, and releases both caches on Android's memory-trim signal. This is a count/pixel budget rather than an exact byte budget; native allocation overhead and active painters may temporarily retain evicted images. The APK verifier now requires minSdk 22 exactly and the compiled application manifest's `largeHeap=true` flag.
 
 ### Transient bitmap-decode pressure
 

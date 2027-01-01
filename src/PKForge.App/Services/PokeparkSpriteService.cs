@@ -271,6 +271,7 @@ public sealed class PokeparkSpriteService
     {
         var key = Key(species, form, shiny);
         if (key is null) return;
+        int generation;
         lock (_gate)
         {
             if (_sheets.ContainsKey(key) || _retryAfter.TryGetValue(key, out var after) && after > DateTime.UtcNow) return;
@@ -281,8 +282,8 @@ public sealed class PokeparkSpriteService
             }
             if (_pending.Count >= Capacity) return;
             _pending[key] = [onLoaded];
+            generation = _cacheGeneration;
         }
-        var generation = Volatile.Read(ref _cacheGeneration);
         // Painters ask too: not even the opening of the files is done on their thread.
         _ = Task.Run(() => LoadSheetAsync(key, generation));
     }

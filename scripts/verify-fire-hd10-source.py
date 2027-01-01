@@ -138,7 +138,7 @@ for picker_name in ("AndroidDocumentPicker.cs", "AndroidFolderPicker.cs"):
         problems.append(f"{picker_name}: pre-launch cancellation registration is not disposed")
 
 if problems:
-    print("\\n".join(problems))
+    print("\n".join(problems))
     sys.exit(1)
 print("Fire HD 10 source guard passed: image decoder, first draw, secondary display, ARMv7 and API 22.")
 

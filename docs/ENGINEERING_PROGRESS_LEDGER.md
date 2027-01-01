@@ -498,3 +498,11 @@ The Android minimum SDK is now API 22, matching the Fire OS 5 baseline and this 
 ### Serialized image decoding on low-memory devices
 
 On devices with `ActivityManager.LargeMemoryClass <= 256`, SpriteService now allows one decode at a time instead of the prior minimum of two (normally processor-count minus one). Larger devices retain the parallel path. This reduces concurrent native bitmap allocations during box/dex browsing; it is a throughput trade-off, not a UI-thread wait, because decodes continue on worker tasks.
+
+
+## 2027-01-01 follow-up validation notes
+
+- The first current-head run before this follow-up, `53212333455`, passed all CI stages at `29b5c30ecf52feafe79ef1f4589d5c7b45a42aa2`. Physical KFSUWI startup remained unaccepted because an earlier diagnostic package froze on splash.
+- Follow-up source commit `1bf15abd6c4d78df89f9f24eea92636ed9cb5a08` adds appearance-generation guards, deferred one-time actions, diagnostic updater exclusion, explicit SAF cancellation-registration ownership, bounded decode dimensions, a single decode gate for all SpriteService entry points, and a trim-aware Poképark cache.
+- A source review caught and corrected a generation-capture race in Poképark warm-up: the cache generation is now captured while holding the same lock that inserts the pending load, so a concurrent memory trim cannot accidentally bless a pre-trim load as current.
+- Historical entries above record prior ABI/API validation states. Current configuration is ARMv7-only (`android-arm`) and API 22 exactly; do not interpret older historical notes about API 21 or dual-ABI builds as current configuration.
