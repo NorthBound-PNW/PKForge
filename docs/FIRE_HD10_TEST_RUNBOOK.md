@@ -23,7 +23,9 @@ Expected model is KFSUWI (or the Fire HD 10 2017 model string), API level 22, wi
 
 ## 2. Inspect the APK before installing
 
-After a successful GitHub Actions build, download the self-contained Diagnostic Debug APK artifact from the PR run. It uses package `org.pkforge.app.debug` so it can be installed beside the original `org.pkforge.app` package without uninstalling it. Inspect it with Android SDK Build Tools:
+After a successful GitHub Actions build, download the self-contained Diagnostic Debug APK artifact from the PR run. GitHub downloads Actions artifacts as a ZIP: **extract that ZIP first**, then point the commands below at the extracted `.apk` file. It uses package `org.pkforge.app.debug` so it can be installed beside the original `org.pkforge.app` package without uninstalling it. Inspect it with Android SDK Build Tools:
+
+For this API 22 tablet, the Android project explicitly pins D8 and Java desugaring. .NET 10 still supports API 21, but its current guidance recommends API 24 to avoid certain Java default-interface-method runtime failures on older Android releases. API 22 is therefore a below-recommendation compatibility target, not one that the manifest or build alone can certify; the physical startup check below is mandatory.
 
 ```powershell
 aapt dump badging .\PKForge.apk | Select-String "sdkVersion|targetSdkVersion|native-code|package"
