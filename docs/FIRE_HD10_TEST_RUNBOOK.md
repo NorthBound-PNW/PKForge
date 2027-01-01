@@ -128,3 +128,16 @@ Procedure:
 8. Repeat with Wi-Fi disabled. Scanning and editing existing local saves must not require a network connection.
 
 Never select RetroArch state files (.state, .state1, .state.auto, etc.) as a PKForge save. They are snapshots of emulator execution, not cartridge battery saves. Always close the core before PKForge edits; otherwise the still-running emulator may later overwrite PKForge's changes.
+
+
+## 8. Fire HD 10 (2017) RetroArch core selection
+
+The Fire HD 10 (2017) runs a 32-bit Android userspace (armeabi-v7a), even though its MT8173 CPU is 64-bit. Install/use 32-bit ARM cores; an ARM64-only core cannot load in a 32-bit process.
+
+For the user's intended sequence:
+- FireRed and Emerald (GBA): start with the already-installed gpSP core. mGBA is an alternative if its 32-bit core is available and performs well on the device.
+- HeartGold, Platinum, Black, and Black 2 (DS): the newer melonDS DS core is documented as Android arm64-only, so do not target it for this tablet. Test RetroArch's DeSmuME or DeSmuME 2015 armeabi-v7a core instead. The RetroArch Android 32-bit buildbot publishes both DS core binaries. Actual speed, frame pacing, audio and touch controls remain physical-device acceptance tests.
+
+RetroArch's universal Android package supports armeabi-v7a; the aarch64-only package does not. Do not replace a working RetroArch install without first checking its package/ABI and making a backup of its configuration and save folders.
+
+Test the DS core with one disposable HeartGold or Platinum save before moving the playthrough to it. Keep the same core/version for a game once saves are established, and use PKForge only after RetroArch has closed that content cleanly.
