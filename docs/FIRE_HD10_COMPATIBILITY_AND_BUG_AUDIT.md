@@ -325,3 +325,8 @@ The general sprite cache now consults Android's `ActivityManager.LargeMemoryClas
 ### Transient bitmap-decode pressure
 
 The Fire HD 10's 256 MB large-heap class now uses a single SpriteService decode slot rather than allowing two or more simultaneous image decodes. Higher-memory devices retain the previous processor-based parallel decode limit. Combined with the 512-entry cache cap and the earlier `RunningLow` cache release, this reduces both transient and retained image-memory pressure. The trade-off on this tablet is that a burst of image loads may finish more gradually; it should not block the UI thread because sprite decoding remains on worker tasks.
+
+
+### Editor Lab ribbon-art loading
+
+- Editor Lab ribbon art is requested while painting its Awards page. The image cache previously read and decoded paths synchronously from the paint callback and did not participate in Android low-memory trimming. It now starts each unique load on a worker, returns immediately from paint, requests a UI-thread redraw when art arrives, and drops cached references on the memory-trim signal. In-flight pre-trim loads cannot repopulate the cleared cache.

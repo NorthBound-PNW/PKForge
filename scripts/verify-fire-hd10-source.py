@@ -164,3 +164,16 @@ if "foreach (var image in _items.Values) image?.Dispose();" not in sprite_pack o
     problems.append("SpritePackScreen.cs: cached item SKImages are not released on close")
 if "if (_isClosed) { picture.Dispose(); return; }" not in sprite_pack:
     problems.append("SpritePackScreen.cs: an async item image can repopulate a closed screen")
+
+
+// EditorLab ribbon art is also requested during paint. Its disk read/decode must be off-thread,
+// and its static bitmap cache must let go when Android reports memory pressure.
+editor_lab = (ROOT / "src" / "PKForge.App" / "Views" / "EditorLab.cs").read_text(encoding="utf-8")
+if "ArtMemory.OnTrim(Arts, TrimArts)" not in editor_lab:
+    problems.append("EditorLab.cs: ribbon bitmap cache is not connected to memory trimming")
+if "_ = Task.Run(() =>" not in editor_lab or "AppBitmapDecoder.Decode(path)" not in editor_lab:
+    problems.append("EditorLab.cs: ribbon art is not loaded asynchronously")
+if "catch (Exception error) when (error is not OutOfMemoryException)" not in editor_lab:
+    problems.append("EditorLab.cs: ribbon art loader must not suppress out-of-memory failures")
+if "private static SKBitmap? Art(string? path)" in editor_lab:
+    problems.append("EditorLab.cs: synchronous ribbon-art paint loader remains")

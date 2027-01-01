@@ -78,6 +78,21 @@ internal static partial class EditorLab
     private static float W => UiScale.DesignWidth;
     private static ColorTheme T => ColorTheme.Current;
     private static readonly Dictionary<string, SKBitmap?> Arts = new(StringComparer.Ordinal);
+    private static readonly HashSet<string> LoadingArts = new(StringComparer.Ordinal);
+    private static readonly object ArtGate = new();
+    private static int _artGeneration;
+
+    static EditorLab() => ArtMemory.OnTrim(Arts, TrimArts);
+
+    private static void TrimArts()
+    {
+        lock (ArtGate)
+        {
+            _artGeneration++;
+            // Drop references only: an in-progress painter may still be using one of these bitmaps.
+            Arts.Clear();
+        }
+    }
 
     // The theme's own hue, pushed to a projector's saturation.
     private static SKColor Tone(float shift, float saturation, float value, byte alpha = 0xFF)
@@ -126,7 +141,7 @@ internal static partial class EditorLab
             case LabMoves page: MovesPage(c, page, scene.Cursor, stops); break;
             case LabMet page: MetPage(c, page, scene.Cursor, stops, redraw); break;
             case LabPotential page: PotentialPage(c, page, scene.Cursor, stops); break;
-            case LabAwards page: AwardsPage(c, page, scene.Cursor, stops); break;
+            case LabAwards page: AwardsPage(c, page, scene.Cursor, stops, redraw); break;
             case LabForm page: FormPage(c, page, scene.Cursor, stops, sprites, redraw); break;
             case LabTrainers page: TrainersPage(c, page, scene.Cursor, stops); break;
         }
@@ -739,19 +754,42 @@ internal static partial class EditorLab
 
     // ---------- Awards ----------
 
-    private static SKBitmap? Art(string? path)
+    private static SKBitmap? Art(string? path, Action redraw)
     {
         if (path is null) return null;
-        lock (Arts)
+        int generation;
+        lock (ArtGate)
         {
             if (Arts.TryGetValue(path, out var known)) return known;
-            SKBitmap? loaded = null;
-            try { loaded = AppBitmapDecoder.Decode(path); } catch (Exception) { loaded = null; }
-            return Arts[path] = loaded;
+            if (!LoadingArts.Add(path)) return null;
+            generation = _artGeneration;
         }
+
+        // Ribbon art is first requested from AwardsPage's paint callback. Never read or decode it there.
+        _ = Task.Run(() =>
+        {
+            SKBitmap? loaded = null;
+            try { loaded = AppBitmapDecoder.Decode(path); }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                AppLog.Warn("editor-art", $"Could not load ribbon art: {error.Message}");
+            }
+
+            bool accepted;
+            lock (ArtGate)
+            {
+                LoadingArts.Remove(path);
+                accepted = generation == _artGeneration;
+                if (accepted) Arts[path] = loaded;
+            }
+
+            if (!accepted) loaded?.Dispose();
+            else if (loaded is not null) MainThread.BeginInvokeOnMainThread(redraw);
+        });
+        return null;
     }
 
-    private static void AwardsPage(SKCanvas c, LabAwards page, string cursor, Dictionary<string, SKRect> stops)
+    private static void AwardsPage(SKCanvas c, LabAwards page, string cursor, Dictionary<string, SKRect> stops, Action redraw)
     {
         const float cell = 70, step = RibbonStep;
         var first = page.FirstRow * RibbonColumns;
@@ -774,7 +812,7 @@ internal static partial class EditorLab
                 using var off = new SKPaint { Color = Dark.WithAlpha(0x8C) };
                 c.DrawRectPx(r, off);
             }
-            if (Art(ribbon.Art) is { } art)
+            if (Art(ribbon.Art, redraw) is { } art)
             {
                 var image = SpriteImages.Of(art);
                 var at = PixelFit.Rect(image, SKRect.Inflate(r, -5, -5));

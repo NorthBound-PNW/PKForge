@@ -506,3 +506,9 @@ On devices with `ActivityManager.LargeMemoryClass <= 256`, SpriteService now all
 - Follow-up source commit `1bf15abd6c4d78df89f9f24eea92636ed9cb5a08` adds appearance-generation guards, deferred one-time actions, diagnostic updater exclusion, explicit SAF cancellation-registration ownership, bounded decode dimensions, a single decode gate for all SpriteService entry points, and a trim-aware Poképark cache.
 - A source review caught and corrected a generation-capture race in Poképark warm-up: the cache generation is now captured while holding the same lock that inserts the pending load, so a concurrent memory trim cannot accidentally bless a pre-trim load as current.
 - Historical entries above record prior ABI/API validation states. Current configuration is ARMv7-only (`android-arm`) and API 22 exactly; do not interpret older historical notes about API 21 or dual-ABI builds as current configuration.
+
+
+## 2027-01-01 follow-up: Editor Lab paint and memory
+
+- Converted Editor Lab ribbon art loading from synchronous file reads/decoding inside AwardsPage paint to worker loads with current-generation checks and UI-thread redraw.
+- Registered the static ribbon bitmap cache with ArtMemory so Android memory pressure releases its references; late pre-trim loads are discarded.
