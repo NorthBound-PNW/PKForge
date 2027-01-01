@@ -193,6 +193,24 @@ public sealed class StatusClock : Label
         if (Text != text) Text = text;
     }
 
+    /// <summary>Formats an already supplied time using the device's 12- or 24-hour preference.</summary>
+    public static string Format(DateTime at)
+    {
+#if ANDROID
+        try
+        {
+            if (Android.Text.Format.DateFormat.Is24HourFormat(Android.App.Application.Context))
+                return at.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+            return at.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
+        }
+        catch (Java.Lang.Exception error)
+        {
+            App.Trace($"StatusClock Is24HourFormat failed: {error.GetType().Name}");
+        }
+#endif
+        return at.ToString("t", System.Globalization.CultureInfo.CurrentCulture);
+    }
+
 }
 
 /// <summary>The ▶ (or ◀) at a shelf's edge while more of it waits that way.</summary>
