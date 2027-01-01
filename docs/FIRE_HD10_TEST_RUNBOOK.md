@@ -56,7 +56,7 @@ $package
 Install and launch that exact package:
 
 \`\`\`powershell
-adb install .\PKForge.apk
+adb install -r .\PKForge.apk
 adb logcat -c
 adb shell am force-stop $package
 adb shell monkey -p $package 1
@@ -70,7 +70,7 @@ Command Prompt (CMD), which also keeps the output compact enough to paste into c
 \`\`\`bat
 for /f "tokens=2 delims='" %P in ('aapt dump badging .\PKForge.apk ^| findstr /b "package:"') do set PKFORGE_PACKAGE=%P
 echo %PKFORGE_PACKAGE%
-adb install .\PKForge.apk
+adb install -r .\PKForge.apk
 adb logcat -c
 adb shell am force-stop %PKFORGE_PACKAGE%
 adb shell monkey -p %PKFORGE_PACKAGE% 1
