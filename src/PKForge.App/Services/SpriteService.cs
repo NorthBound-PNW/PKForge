@@ -99,6 +99,7 @@ public sealed class SpriteService : ISpriteService
     }
     private readonly Dictionary<string, SKBitmap?> _cache = new(StringComparer.Ordinal);
     private readonly HashSet<string> _loading = new(StringComparer.Ordinal);
+    private int _cacheGeneration;
     // A page and a window over it may wait for the same picture: each is told.
     private readonly Dictionary<string, List<Action>> _waiting = new(StringComparer.Ordinal);
 
@@ -156,6 +157,7 @@ public sealed class SpriteService : ISpriteService
         ball = BallShown(ball);
         var key = $"ball-{ball}";
         var ready = false;
+        int generation;
         lock (_gate)
         {
             if (_cache.TryGetValue(key, out var known))
@@ -165,6 +167,7 @@ public sealed class SpriteService : ISpriteService
                 ready = true;
             }
             else if (!Asks(key, onLoaded)) return;
+            generation = _cacheGeneration;
         }
         if (ready) { onLoaded(); return; }
 
@@ -185,15 +188,7 @@ public sealed class SpriteService : ISpriteService
             {
                 // Unknown ball id or unreadable art: cache the null so we don't retry forever.
             }
-            lock (_gate)
-            {
-                _loading.Remove(key);
-                bitmap?.SetImmutable();
-                _cache[key] = bitmap;
-                _eviction.Enqueue(key);
-                TrimCache();
-            }
-            Tell(key);
+            CompleteCacheLoad(key, generation, bitmap);
         });
     }
 
@@ -203,6 +198,7 @@ public sealed class SpriteService : ISpriteService
     {
         var key = look.CacheKey;
         var ready = false;
+        int generation;
         lock (_gate)
         {
             if (_cache.TryGetValue(key, out var known))
@@ -212,6 +208,7 @@ public sealed class SpriteService : ISpriteService
                 ready = true;
             }
             else if (!Asks(key, onLoaded)) return;
+            generation = _cacheGeneration;
         }
         if (ready) { onLoaded(); return; }
 
@@ -224,16 +221,7 @@ public sealed class SpriteService : ISpriteService
                 bitmap = await LoadWithFallbackAsync(look).ConfigureAwait(false);
             }
             finally { DecodeGate.Release(); }
-            lock (_gate)
-            {
-                _loading.Remove(key);
-                // Read-only from here on: whatever draws it shares its pixels instead of keeping a copy.
-                bitmap?.SetImmutable();
-                _cache[key] = bitmap;
-                _eviction.Enqueue(key);
-                TrimCache();
-            }
-            Tell(key);
+            CompleteCacheLoad(key, generation, bitmap);
         });
     }
 
@@ -244,20 +232,76 @@ public sealed class SpriteService : ISpriteService
         while (_cache.Count > MaxCacheEntries && _eviction.TryDequeue(out var oldest)) _cache.Remove(oldest);
     }
 
+    /// <summary>Completes one bitmap load, rejecting results started before a memory trim.</summary>
+    private void CompleteCacheLoad(string key, int generation, SKBitmap? bitmap)
+    {
+        var accepted = false;
+        lock (_gate)
+        {
+            _loading.Remove(key);
+            if (generation == _cacheGeneration)
+            {
+                bitmap?.SetImmutable();
+                _cache[key] = bitmap;
+                _eviction.Enqueue(key);
+                TrimCache();
+                accepted = true;
+            }
+        }
+        if (!accepted) bitmap?.Dispose();
+        Tell(key);
+    }
+
+    /// <summary>Version sprites also retain a short offline retry window when a lookup fails.</summary>
+    private void CompleteVersionLoad(string key, int generation, SKBitmap? bitmap, bool known)
+    {
+        var accepted = false;
+        lock (_gate)
+        {
+            _loading.Remove(key);
+            if (generation == _cacheGeneration)
+            {
+                if (known)
+                {
+                    bitmap?.SetImmutable();
+                    _cache[key] = bitmap;
+                    _eviction.Enqueue(key);
+                    TrimCache();
+                }
+                else _versionRetryAfter[key] = DateTime.UtcNow.AddMinutes(1);
+                accepted = true;
+            }
+        }
+        if (!accepted) bitmap?.Dispose();
+        Tell(key);
+    }
+
+    private void TrimMemory()
+    {
+        Action[] iconWaiters;
+        lock (_gate)
+        {
+            _cacheGeneration++;
+            _cache.Clear();
+            _eviction.Clear();
+            _iconSheetGeneration++;
+            _iconSheet = null;
+            _iconSheetMissing = false;
+            _iconSheetLoading = false;
+            iconWaiters = [.. _iconSheetWaiters.Distinct()];
+            _iconSheetWaiters.Clear();
+        }
+        foreach (var invalidate in iconWaiters)
+            MainThread.BeginInvokeOnMainThread(invalidate);
+    }
+
     private static bool HasInternet()
     {
         try { return Connectivity.Current.NetworkAccess is NetworkAccess.Internet or NetworkAccess.ConstrainedInternet; }
         catch { return false; }
     }
 
-    public SpriteService() => ArtMemory.OnTrim(this, () =>
-    {
-        lock (_gate)
-        {
-            _cache.Clear();
-            _eviction.Clear();
-        }
-    });
+    public SpriteService() => ArtMemory.OnTrim(this, TrimMemory);
 
     // Which add-on file a look resolves to (null: none), found once per look: a box repaints
     // every frame while it animates, and probing the disk each time would be wasteful.
@@ -289,6 +333,7 @@ public sealed class SpriteService : ISpriteService
         var key = "ver-" + cacheName;
         var diskPath = Path.Combine(FileSystem.AppDataDirectory, "versions", cacheName);
         var none = diskPath + ".none";
+        int generation;
         lock (_gate)
         {
             if (_cache.TryGetValue(key, out sprite)) return true;
@@ -302,6 +347,7 @@ public sealed class SpriteService : ISpriteService
                 return true;
             }
             if (!Asks(key, onLoaded)) return false;
+            generation = _cacheGeneration;
         }
 
         Task.Run(async () =>
@@ -333,19 +379,7 @@ public sealed class SpriteService : ISpriteService
             {
                 known = false;
             }
-            lock (_gate)
-            {
-                _loading.Remove(key);
-                if (known)
-                {
-                    bitmap?.SetImmutable();
-                    _cache[key] = bitmap;
-                    _eviction.Enqueue(key);
-                    TrimCache();
-                }
-                else _versionRetryAfter[key] = DateTime.UtcNow.AddMinutes(1);
-            }
-            Tell(key);
+            CompleteVersionLoad(key, generation, bitmap, known);
         });
         return false;
     }
@@ -355,10 +389,12 @@ public sealed class SpriteService : ISpriteService
         sprite = null;
         if (ShowdownCatalog.FrontPath(look) is not { } path) return true;
         var key = "sdfront-" + path;
+        int generation;
         lock (_gate)
         {
             if (_cache.TryGetValue(key, out sprite)) return true;
             if (!Asks(key, onLoaded)) return false;
+            generation = _cacheGeneration;
         }
 
         Task.Run(async () =>
@@ -373,15 +409,7 @@ public sealed class SpriteService : ISpriteService
             }
             catch (Exception error) when (error is IOException or FileNotFoundException) { }
             finally { DecodeGate.Release(); }
-            lock (_gate)
-            {
-                _loading.Remove(key);
-                bitmap?.SetImmutable();
-                _cache[key] = bitmap; // a missing file caches null: PKHeX's art from then on
-                _eviction.Enqueue(key);
-                TrimCache();
-            }
-            Tell(key);
+            CompleteCacheLoad(key, generation, bitmap);
         });
         return false;
     }
@@ -404,10 +432,12 @@ public sealed class SpriteService : ISpriteService
         sprite = null;
         if (!look.Shiny) return true;
         var key = "shiny-" + look.CacheKey;
+        int generation;
         lock (_gate)
         {
             if (_cache.TryGetValue(key, out sprite)) return true;
             if (!Asks(key, onLoaded)) return false;
+            generation = _cacheGeneration;
         }
 
         Task.Run(async () =>
@@ -436,15 +466,7 @@ public sealed class SpriteService : ISpriteService
             }
             catch (IOException) { }
             finally { DecodeGate.Release(); }
-            lock (_gate)
-            {
-                _loading.Remove(key);
-                bitmap?.SetImmutable();
-                _cache[key] = bitmap;
-                _eviction.Enqueue(key);
-                TrimCache();
-            }
-            Tell(key);
+            CompleteCacheLoad(key, generation, bitmap);
         });
         return false;
     }
@@ -452,6 +474,7 @@ public sealed class SpriteService : ISpriteService
     // The icon sheet is shared by every box icon, so it is loaded once and never evicted.
     private SKBitmap? _iconSheet;
     private bool _iconSheetLoading, _iconSheetMissing;
+    private int _iconSheetGeneration;
     private readonly List<Action> _iconSheetWaiters = [];
 
     public bool TryGetShowdownIcon(SpriteLook look, Action onLoaded, out SKBitmap? sheet, out SKRectI cell)
@@ -460,13 +483,16 @@ public sealed class SpriteService : ISpriteService
         cell = default;
         if (ShowdownCatalog.IconCell(look) is not { } found) return true;
         cell = new SKRectI(found.X, found.Y, found.X + found.Width, found.Y + found.Height);
+        int generation;
         lock (_gate)
         {
             if (_iconSheet is not null) { sheet = _iconSheet; return true; }
             if (_iconSheetMissing) return true;
-            if (_iconSheetWaiters.Count < 512) _iconSheetWaiters.Add(onLoaded);
+            if (_iconSheetWaiters.Count < 512 && !_iconSheetWaiters.Contains(onLoaded))
+                _iconSheetWaiters.Add(onLoaded);
             if (_iconSheetLoading) return false;
             _iconSheetLoading = true;
+            generation = _iconSheetGeneration;
         }
 
         Task.Run(async () =>
@@ -486,14 +512,21 @@ public sealed class SpriteService : ISpriteService
                 finally { DecodeGate.Release(); }
             }
             catch (Exception error) when (error is IOException or FileNotFoundException) { }
-            Action[] waiting;
+            Action[] waiting = [];
+            var accepted = false;
             lock (_gate)
             {
-                _iconSheet = bitmap;
-                _iconSheetMissing = bitmap is null; // unreadable: PKHeX's icons from then on
-                waiting = [.. _iconSheetWaiters.Distinct()];
-                _iconSheetWaiters.Clear();
+                if (generation == _iconSheetGeneration)
+                {
+                    _iconSheet = bitmap;
+                    _iconSheetMissing = bitmap is null; // unreadable: PKHeX's icons from then on
+                    _iconSheetLoading = false;
+                    waiting = [.. _iconSheetWaiters.Distinct()];
+                    _iconSheetWaiters.Clear();
+                    accepted = true;
+                }
             }
+            if (!accepted) bitmap?.Dispose();
             foreach (var invalidate in waiting) invalidate();
         });
         return false;
@@ -503,6 +536,7 @@ public sealed class SpriteService : ISpriteService
     {
         icon = null;
         string? path;
+        int generation;
         lock (_gate)
         {
             if (!_bdspPaths.TryGetValue(look.CacheKey, out path))
@@ -521,6 +555,7 @@ public sealed class SpriteService : ISpriteService
             var key = "bdsp-" + path;
             if (_cache.TryGetValue(key, out icon)) return true;
             if (!Asks(key, onLoaded)) return false;
+            generation = _cacheGeneration;
         }
 
         var file = path;
@@ -531,15 +566,7 @@ public sealed class SpriteService : ISpriteService
             try { bitmap = AppBitmapDecoder.Decode(file); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
             finally { DecodeGate.Release(); }
-            lock (_gate)
-            {
-                _loading.Remove("bdsp-" + file);
-                bitmap?.SetImmutable();
-                _cache["bdsp-" + file] = bitmap; // an unreadable file caches null: pixel sprite from then on
-                _eviction.Enqueue("bdsp-" + file);
-                TrimCache();
-            }
-            Tell("bdsp-" + file);
+            CompleteCacheLoad("bdsp-" + file, generation, bitmap);
         });
         return false;
     }

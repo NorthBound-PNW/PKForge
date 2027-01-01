@@ -189,12 +189,6 @@ if "PictureGate" not in (APP / "Views" / "HomeTitleView.cs").read_text(encoding=
     problems.append("HomeTitleView.cs: title image must be asynchronously loaded off the paint thread")
 
 
-if problems:
-    print("\n".join(problems))
-    sys.exit(1)
-print("Fire HD 10 source guard passed: image decoder, first draw, lifecycle, async paint assets, low-memory caches, ARMv7 and API 22.")
-
-
 # Autopilot's bitmap caches are painted by the UI and must not synchronously open package assets.
 autopilot_art = (ROOT / "src" / "PKForge.App" / "Views" / "AutopilotArt.cs").read_text(encoding="utf-8")
 icon_start = autopilot_art.find("public static SKBitmap? Icon(")
@@ -219,3 +213,31 @@ if "OpenAppPackageFileAsync" in asset_block or ".GetAwaiter().GetResult()" in as
     problems.append("SaveDial.Asset: synchronous package-file wait remains in drawing path")
 if "AppAssetImageCache.Get($" not in asset_block:
     problems.append("SaveDial.Asset: shared bounded asynchronous image cache is not used")
+
+# SpriteService caches are shared native bitmaps. Trimming must fence work already in flight.
+sprite_service = (APP / "Services" / "SpriteService.cs").read_text(encoding="utf-8")
+for marker in ("private int _cacheGeneration;", "private int _iconSheetGeneration;",
+               "generation == _cacheGeneration", "generation == _iconSheetGeneration",
+               "if (!accepted) bitmap?.Dispose();", "public SpriteService() => ArtMemory.OnTrim(this, TrimMemory)"):
+    if marker not in sprite_service:
+        problems.append(f"SpriteService.cs: missing low-memory generation safeguard: {marker}")
+for method_start, expected in (
+    ("public void WarmBall(", "CompleteCacheLoad(key, generation, bitmap)"),
+    ("public void Warm(SpriteLook", "CompleteCacheLoad(key, generation, bitmap)"),
+    ("public bool TryGetVersionSprite(", "CompleteVersionLoad(key, generation, bitmap, known)"),
+    ("public bool TryGetShowdownFront(", "CompleteCacheLoad(key, generation, bitmap)"),
+    ("public bool TryGetShinySprite(", "CompleteCacheLoad(key, generation, bitmap)"),
+    ("public bool TryGetBdspIcon(", "CompleteCacheLoad(\"bdsp-\" + file, generation, bitmap)"),
+):
+    start = sprite_service.find(method_start)
+    candidates = [i for i in (sprite_service.find("\n    public ", start + 1), sprite_service.find("\n    private ", start + 1)) if i >= 0]
+    end = min(candidates) if candidates else len(sprite_service)
+    if start < 0 or expected not in sprite_service[start:end]:
+        problems.append(f"SpriteService.cs: {method_start} is not completed through the generation-safe cache path")
+if "_iconSheetLoading = false;" not in sprite_service or "waiting = [.. _iconSheetWaiters.Distinct()]" not in sprite_service:
+    problems.append("SpriteService.cs: Showdown icon-sheet completion does not release its waiters")
+
+if problems:
+    print("\n".join(problems))
+    sys.exit(1)
+print("Fire HD 10 source guard passed: image decoding, startup lifecycle, picker ownership, async art, generation-fenced caches, ARMv7 and API 22.")
