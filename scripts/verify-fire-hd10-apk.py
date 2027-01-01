@@ -61,7 +61,8 @@ def verify(path):
         package = meta["manifest"].get("package")
         sdk = meta["uses-sdk"]
         minimum, target = sdk.get("minSdkVersion"), sdk.get("targetSdkVersion")
-        if package != "org.pkforge.app": raise ValueError(f"Unexpected package: {package}")
+        if package not in ("org.pkforge.app", "org.pkforge.app.debug"):
+            raise ValueError(f"Unexpected package: {package}")
         if not isinstance(minimum, int) or minimum > 22: raise ValueError(f"minSdkVersion must be <=22, got {minimum}")
         specs = {"armeabi-v7a": (1, 40), "arm64-v8a": (2, 183)}
         sets = {}
@@ -71,16 +72,28 @@ def verify(path):
             for required in ("libSkiaSharp.so", "libmonodroid.so", "libxamarin-app.so"):
                 if required not in libs: raise ValueError(f"{abi} missing {required}")
             if not libs: raise ValueError(f"No native libraries for {abi}")
+            assembly_stores = {
+                lib for lib in libs
+                if "libassembly-store" in lib.lower()
+                or ("libassemblies." in lib.lower() and ".blob.so" in lib.lower())
+            }
+            if not assembly_stores:
+                raise ValueError(f"{abi} is missing the embedded managed assembly store; Fast Deployment artifacts cannot be sideloaded")
+            # Android 5.1/.NET Android must be able to mmap every ABI DSO directly
+            # from the APK. A ZIP-compressed lib/armeabi-v7a entry causes runtime aborts.
+            for entry in apk.infolist():
+                if entry.filename.startswith(prefix) and entry.compress_type != zipfile.ZIP_STORED:
+                    raise ValueError(f"{entry.filename} must be stored uncompressed in the APK")
             for lib in libs:
                 data = apk.read(prefix + lib)
                 if data[:4] != b"\x7fELF" or len(data) < 20: raise ValueError(f"{abi}/{lib} is not ELF")
                 if (data[4], u16(data, 18)) != (klass, machine):
                     raise ValueError(f"{abi}/{lib} has wrong ELF class/machine")
-            sets[abi] = libs
+            sets[abi] = libs - assembly_stores
         if sets["armeabi-v7a"] != sets["arm64-v8a"]:
-            raise ValueError("ARMv7 and ARM64 native library sets do not match")
+            raise ValueError("ARMv7 and ARM64 non-assembly native library sets do not match")
     print(f"APK verified: {package}; minSdk={minimum}; targetSdk={target}")
-    print(f"Native ABI payload verified: 13 ARMv7 / ELF32 and 13 ARM64 / ELF64 libraries")
+    print(f"Native ABI payload verified: {len(sets['armeabi-v7a'])} shared libraries per ABI, plus embedded assembly stores; all ABI entries are uncompressed")
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
