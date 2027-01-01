@@ -373,3 +373,14 @@ After the next launch reaches a usable Home screen, include these additional acc
 The next diagnostic package must not be installed until its own current-head CI test/build/verifier run passes. Keep the original app, RetroArch and user saves untouched.
 
 Also verify launcher-widget lifecycle after the next tablet build: add/refresh the Pokéwalker, Partner, Egg and Poképark widgets where supported; compare day totals and local-day transitions with the tablet clock; confirm they update while PKForge is closed and do not restart or hang the app. The widget path now uses the same native local calendar helper as Home.
+
+## Extended API 22 regression checks
+
+The native local-time helper now also supplies an offset-aware local timestamp for event/history semantics; duration and freshness bookkeeping uses UTC. Test the following after launch:
+- Backup/export and import-safety archive creation (filenames should use the tablet's local date/time).
+- Open backup history and save library; confirm relative dates and local-day boundaries are sensible.
+- Use the Poképark daycare, social/news, Wilds and Pokéwalker flows; check time-of-day and elapsed-time calculations.
+- Open and cancel the Android folder picker, including a canceled request; confirm it does not crash, stay busy or leave a second picker blocked.
+- Add/refresh the standard and live Poképark widgets and compare their day/night/local-time behavior.
+
+Do not use the only copy of a save for write/restore testing.
