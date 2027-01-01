@@ -312,18 +312,26 @@ public sealed partial class LegalizerService : ILegalizerService
     {
         if (clock.Elapsed.TotalSeconds >= OriginSeconds) return null;
         var template = current.Clone();
-        var here = EncounterSearch.Find(template, save, moves,
-            e => e is not IEncounterEgg && e is ILocation l && l.Location == current.MetLocation
-                // Every letter of Unown has its own chamber: the others would all be rolled for nothing.
-                && !(e.Species == (int)Species.Unown && e.Form != current.Form && e.Form < 28), 32, current.Version);
-        if (older is not null) here.Insert(0, older);
+
+        // Try a known encounter from the Pokémon's older origin before scanning the
+        // current game's location. That scan can consume the whole bounded search window.
+        IEnumerable<IEncounterable> Candidates()
+        {
+            if (older is { } origin) yield return origin;
+            if (clock.Elapsed.TotalSeconds >= OriginSeconds) yield break;
+            foreach (var encounter in EncounterSearch.Find(template, save, moves,
+                e => e is not IEncounterEgg && e is ILocation l && l.Location == current.MetLocation
+                    // Every letter of Unown has its own chamber: the others would all be rolled for nothing.
+                    && !(e.Species == (int)Species.Unown && e.Form != current.Form && e.Form < 28), 32, current.Version))
+                yield return encounter;
+        }
         var criteria = new EncounterCriteria
         {
             Shiny = current.IsShiny ? shinyKind : Shiny.Never,
             Nature = current.Nature,
         };
         var gender = current.GetSaneGender();
-        foreach (var encounter in here)
+        foreach (var encounter in Candidates())
         {
             if (clock.Elapsed.TotalSeconds >= OriginSeconds) return null;
             PKM made;
