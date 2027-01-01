@@ -215,6 +215,7 @@ internal sealed partial class AchievementsScreen : IPadHandler
         }) ?? (actual == AchievementCatalog.FallbackIcon
             ? null
             : AppAssetImageCache.Get($"achievement-medal:{AchievementCatalog.FallbackIcon}", $"ui/items/{AchievementCatalog.FallbackIcon}.png"));
+    }
 
     private static IReadOnlyList<SKImage?> TabIcons => [.. AchievementsPaint.Categories.Select(c => Sprite(AchievementsPaint.TabSprite(c)))];
 

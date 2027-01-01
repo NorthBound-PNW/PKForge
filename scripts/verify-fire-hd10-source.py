@@ -137,12 +137,6 @@ for picker_name in ("AndroidDocumentPicker.cs", "AndroidFolderPicker.cs"):
     if "abandonedRegistration.Dispose();" not in picker:
         problems.append(f"{picker_name}: pre-launch cancellation registration is not disposed")
 
-if problems:
-    print("\n".join(problems))
-    sys.exit(1)
-print("Fire HD 10 source guard passed: image decoder, first draw, secondary display, ARMv7 and API 22.")
-
-
 # No synchronous async waits in app construction/paint setup; egg sprites load off-thread.
 maui_program = (APP / "MauiProgram.cs").read_text(encoding="utf-8")
 egg_sprite = (ROOT / "src" / "PKForge.Chrome" / "EggSprite.cs").read_text(encoding="utf-8")
@@ -166,8 +160,8 @@ if "if (_isClosed) { picture.Dispose(); return; }" not in sprite_pack:
     problems.append("SpritePackScreen.cs: an async item image can repopulate a closed screen")
 
 
-// EditorLab ribbon art is also requested during paint. Its disk read/decode must be off-thread,
-// and its static bitmap cache must let go when Android reports memory pressure.
+# EditorLab ribbon art is also requested during paint. Its disk read/decode must be off-thread,
+# and its static bitmap cache must let go when Android reports memory pressure.
 editor_lab = (ROOT / "src" / "PKForge.App" / "Views" / "EditorLab.cs").read_text(encoding="utf-8")
 if "ArtMemory.OnTrim(Arts, TrimArts)" not in editor_lab:
     problems.append("EditorLab.cs: ribbon bitmap cache is not connected to memory trimming")
@@ -193,3 +187,9 @@ for marker in ("ArtMemory.OnTrim(Images, Trim)", "private const int Capacity = 1
         problems.append(f"AppAssetImageCache.cs: missing safeguard: {marker}")
 if "PictureGate" not in (APP / "Views" / "HomeTitleView.cs").read_text(encoding="utf-8"):
     problems.append("HomeTitleView.cs: title image must be asynchronously loaded off the paint thread")
+
+
+if problems:
+    print("\n".join(problems))
+    sys.exit(1)
+print("Fire HD 10 source guard passed: image decoder, first draw, lifecycle, async paint assets, low-memory caches, ARMv7 and API 22.")
