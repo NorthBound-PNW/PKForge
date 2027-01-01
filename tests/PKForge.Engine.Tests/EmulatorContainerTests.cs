@@ -84,8 +84,9 @@ public sealed class EmulatorContainerTests
     {
         // The target playthrough covers two Gen 4 and two Gen 5 DS titles.
         // Test both raw battery data (melonDS-style) and the DeSmuME .dsv footer.
-        var save = BlankSaveFile.Get(game, "PKForge", LanguageID.English);
-        var raw = save.Write().ToArray();
+        var raw = game is GameVersion.HG or GameVersion.Pt
+            ? CreateGen4Save(game)
+            : BlankSaveFile.Get(game, "PKForge", LanguageID.English).Write().ToArray();
         var engine = new SaveEngine();
 
         foreach (var withFooter in new[] { false, true })
@@ -112,6 +113,32 @@ public sealed class EmulatorContainerTests
             Assert.Equal(24680u, reopened.GetTrainer().Money);
             Assert.Equal(edited, reopened.Serialize().ToArray());
         }
+    }
+
+    /// <summary>
+    /// Constructs a full 512 KB Gen 4 cartridge image. PKHeX's parameterless SAV4
+    /// constructors are intentionally non-exportable scratch saves with separated
+    /// buffers; their extra-block checksum code expects a full 0x80000-byte image.
+    /// The second general partition carries the size/magic pair the retail parser uses.
+    /// </summary>
+    private static byte[] CreateGen4Save(GameVersion game)
+    {
+        const int partitionSize = 0x40000;
+        const int fileSize = 0x80000;
+        var generalSize = game == GameVersion.HG ? SAV4HGSS.GeneralSize : SAV4Pt.GeneralSize;
+        var bytes = new byte[fileSize];
+
+        // The save's second general partition is the one SaveUtil validates.
+        var secondGeneral = bytes.AsSpan(partitionSize, generalSize);
+        BinaryPrimitives.WriteUInt32LittleEndian(secondGeneral[^0x14..], 1); // major counter
+        BinaryPrimitives.WriteUInt32LittleEndian(secondGeneral[^0x10..], 1); // minor counter
+        BinaryPrimitives.WriteUInt32LittleEndian(secondGeneral[^0x0C..], (uint)generalSize);
+        BinaryPrimitives.WriteUInt32LittleEndian(secondGeneral[^0x08..], SAV4.MAGIC_JAPAN_INTL);
+
+        SAV4 save = game == GameVersion.HG ? new SAV4HGSS(bytes) : new SAV4Pt(bytes);
+        save.Version = game;
+        save.OT = "PKForge";
+        return save.Write().ToArray();
     }
 
     private static byte[] CreateGameCubeGci(bool xd, string code)
