@@ -292,3 +292,14 @@ These settings improve the expected memory and startup compatibility envelope; t
 ### Android widget and step-service local-time cleanup
 
 The same API 22 local-time concern also applied to Android launcher callbacks, which can run while the app is cold or being backgrounded. Home-screen widget date counts now use `DeviceTime.LocalDateTime` for the tablet's actual local calendar; partner mood, egg rendering, park snapshots and the live-park widget use the same Android calendar source. Step-service and widget freshness timestamps are now UTC instants. This avoids reintroducing `.NET DateTime.Now` / `DateTimeOffset.Now` into these Android lifecycle paths.
+
+### Wider API 22 local-time audit
+
+The Android platform folder (all 19 C# files) and the app's startup, Home/DsKit, service and ViewModel paths were checked for remaining .NET local-clock calls. The follow-up changes cover the remaining paths found in that audit:
+
+- `DeviceTime.LocalDateTimeOffset` reads local date/time and the current total UTC offset (standard plus daylight-saving offset) from one Android `java.util.Calendar`, then builds a correctly-offset `DateTimeOffset`. Its non-Android branch retains `DateTimeOffset.Now`.
+- Human-local event/history times stay aligned with the tablet clock: restore-history labels, save-library summaries, Poképark social/news/release times and Pokéwalker start times.
+- Instant-based operations now use UTC: save-write completion markers, daycare elapsed duration, weather freshness, step-service instants and Poképark widget freshness.
+- Export/backup filenames use the Android-native local date/time helper, so using backup/export does not reintroduce a .NET local-time lookup.
+
+This is a targeted scan of Android platform and launch/primary service paths, not a claim that every one of the app's hundreds of view files has been mechanically rewritten. Other screens should be checked if a physical trace later identifies a local-time boundary.
