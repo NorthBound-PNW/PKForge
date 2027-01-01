@@ -359,3 +359,15 @@ After a usable Home screen is confirmed, continue with offline operation, SAF fo
 
 
 The HomePage secondary-display route claim and activation are also deferred until after the first Home frame; the lower-display `ShowSoon` action follows the same queue. No optional external-display service is resolved/activated synchronously in the first-frame path.
+
+## Additional Fire HD 10 memory/startup hardening
+
+The current branch now sets `AndroidEnableMarshalMethods=false` for production as well as diagnostic APKs, requests `android:largeHeap="true"`, and drops rebuildable art caches at Android's `RunningLow` memory callback (API 16+, including this API 22 tablet). The APK verifier checks the compiled manifest flag.
+
+After the next launch reaches a usable Home screen, include these additional acceptance checks:
+- Open several large boxes and move between box pages; confirm sprite decoding remains responsive and no low-memory restart occurs.
+- Background PKForge, open a game/emulator, then return to PKForge; confirm the screen restores and artwork repopulates.
+- Repeat normal navigation after a memory warning if Android logs one. Cache release must not remove saves, Bank contents, settings, or linked-folder grants.
+- Do not treat `largeHeap` as proof that memory is sufficient: the operating system may still constrain a 32-bit process, and the app must continue to release unneeded native bitmaps.
+
+The next diagnostic package must not be installed until its own current-head CI test/build/verifier run passes. Keep the original app, RetroArch and user saves untouched.
