@@ -1,141 +1,180 @@
-#!/usr/bin/env python3
-"""Verify an APK has the package and 32-bit ABI required by Fire HD 10 (2017)."""
-import struct
-import sys
-import zipfile
-from pathlib import Path
+# Fire HD 10 (2017) Physical Test Runbook
 
-NO_INDEX = 0xFFFFFFFF
+This runbook is for the Amazon Fire HD 10 (2017, 7th Gen / KFSUWI), Fire OS 5 / Android 5.1 / API 22. Use a disposable copy of a game save for every write test.
 
-def u16(b, p): return struct.unpack_from("<H", b, p)[0]
-def u32(b, p): return struct.unpack_from("<I", b, p)[0]
+## 1. Identify the actual tablet
 
-def length8(b, p):
-    n = b[p]; p += 1
-    if n & 0x80: return ((n & 0x7F) << 8) | b[p], p + 1
-    return n, p
+On Windows, install Android Platform Tools and connect the tablet over USB. Enable Developer Options and USB debugging on the tablet, then approve the computer's RSA prompt.
 
-def length16(b, p):
-    n = u16(b, p); p += 2
-    if n & 0x8000: return ((n & 0x7FFF) << 16) | u16(b, p), p + 2
-    return n, p
+In PowerShell:
 
-def manifest_values(b):
-    if u16(b, 0) != 3: raise ValueError("Manifest is not Android binary XML")
-    strings, found, p = [], {}, u16(b, 2)
-    while p + 8 <= len(b):
-        typ, header, size = u16(b, p), u16(b, p + 2), u32(b, p + 4)
-        if size < header or p + size > len(b): raise ValueError("Malformed manifest chunk")
-        if typ == 1:
-            count, flags, start = u32(b, p + 8), u32(b, p + 16), u32(b, p + 20)
-            strings = []
-            for i in range(count):
-                q = p + start + u32(b, p + header + i * 4)
-                if flags & 0x100:
-                    _, q = length8(b, q); n, q = length8(b, q)
-                    s = b[q:q+n].decode("utf-8")
-                else:
-                    n, q = length16(b, q)
-                    s = b[q:q+n*2].decode("utf-16le")
-                strings.append(s)
-        elif typ == 0x0102:
-            name_id = u32(b, p + 20)
-            tag = strings[name_id]
-            astart, asize, acount = u16(b, p + 24), u16(b, p + 26), u16(b, p + 28)
-            if asize < 20: raise ValueError("Unexpected manifest attribute size")
-            attrs = {}
-            for i in range(acount):
-                q = p + 16 + astart + i * asize
-                ni, raw, vt, vd = u32(b, q + 4), u32(b, q + 8), b[q + 15], u32(b, q + 16)
-                name = strings[ni]
-                attrs[name] = strings[raw] if raw != NO_INDEX else vd if vt == 0x10 else (vt, vd)
-            if tag in ("manifest", "uses-sdk"): found[tag] = attrs
-        p += size
-    if "manifest" not in found or "uses-sdk" not in found: raise ValueError("Package/SDK metadata missing")
-    return found
+```powershell
+adb devices -l
+adb shell getprop ro.product.model
+adb shell getprop ro.build.version.sdk
+adb shell getprop ro.build.version.release
+adb shell getprop ro.product.cpu.abi
+adb shell getprop ro.product.cpu.abilist
+adb shell getprop ro.product.cpu.abilist32
+adb shell getprop ro.product.cpu.abilist64
+```
 
-def verify(path):
-    with zipfile.ZipFile(path) as apk:
-        names = set(apk.namelist())
-        meta = manifest_values(apk.read("AndroidManifest.xml"))
-        package = meta["manifest"].get("package")
-        sdk = meta["uses-sdk"]
-        minimum, target = sdk.get("minSdkVersion"), sdk.get("targetSdkVersion")
-        if package not in ("org.pkforge.app", "org.pkforge.app.debug"):
-            raise ValueError(f"Unexpected package: {package}")
-        if not isinstance(minimum, int) or minimum > 22: raise ValueError(f"minSdkVersion must be <=22, got {minimum}")
-        specs = {"armeabi-v7a": (1, 40), "arm64-v8a": (2, 183)}
-        sets = {}
-        assembly_stores_by_abi = {}
-        for abi, (klass, machine) in specs.items():
-            prefix = f"lib/{abi}/"
-            libs = {n[len(prefix):] for n in names if n.startswith(prefix) and n.endswith(".so")}
-            for required in ("libSkiaSharp.so", "libmonodroid.so", "libxamarin-app.so"):
-                if required not in libs: raise ValueError(f"{abi} missing {required}")
-            if not libs: raise ValueError(f"No native libraries for {abi}")
-            assembly_stores = {
-                lib for lib in libs
-                if "libassembly-store" in lib.lower()
-                or ("libassemblies." in lib.lower() and ".blob.so" in lib.lower())
-            }
-            assembly_stores_by_abi[abi] = assembly_stores
-            # Android 5.1/.NET Android must be able to mmap every ABI DSO directly
-            # from the APK. A ZIP-compressed lib/armeabi-v7a entry causes runtime aborts.
-            for entry in apk.infolist():
-                if entry.filename.startswith(prefix) and entry.compress_type != zipfile.ZIP_STORED:
-                    raise ValueError(f"{entry.filename} must be stored uncompressed in the APK")
-            for lib in libs:
-                data = apk.read(prefix + lib)
-                if data[:4] != b"\x7fELF" or len(data) < 20: raise ValueError(f"{abi}/{lib} is not ELF")
-                if (data[4], u16(data, 18)) != (klass, machine):
-                    raise ValueError(f"{abi}/{lib} has wrong ELF class/machine")
-            sets[abi] = libs - assembly_stores
+Expected model is KFSUWI (or the Fire HD 10 2017 model string), API level 22, with a 32-bit ABI. Preserve the exact output in the test log; do not infer the ABI from the MT8173 CPU's 64-bit capability.
 
-        # .NET 10 Mono supports either one assembly-store DSO per ABI or individual
-        # assemblies under assemblies/. Debug builds often default to the latter;
-        # accept it only when the app's own managed assemblies are really embedded.
-        required_assemblies = {
-            "PKForge.App.dll", "PKForge.Domain.dll", "PKForge.Engine.dll",
-            "PKForge.Infrastructure.dll", "PKForge.Chrome.dll",
-            "PKHeX.Core.dll", "PKHeX.Core.AutoMod.dll",
-        }
-        dll_entries = {
-            entry.filename for entry in apk.infolist()
-            if entry.filename.startswith("assemblies/") and entry.filename.lower().endswith(".dll")
-        }
-        dll_names = {entry.rsplit("/", 1)[-1] for entry in dll_entries}
-        stores_complete = all(assembly_stores_by_abi.values())
-        dlls_complete = required_assemblies.issubset(dll_names)
-        if not stores_complete and not dlls_complete:
-            found = sorted(
-                [f"lib/{abi}/{name}" for abi, values in assembly_stores_by_abi.items() for name in values]
-                + list(dll_entries)
-            )
-            raise ValueError(
-                "No complete embedded managed-assembly payload was found. "
-                f"Expected an assembly-store DSO for each ABI or these assemblies under assemblies/: "
-                f"{sorted(required_assemblies)}. Found: {found[:40]}"
-            )
-        if stores_complete:
-            assembly_mode = "per-ABI assembly-store DSOs"
-        else:
-            compressed_dlls = sorted(
-                entry.filename for entry in apk.infolist()
-                if entry.filename in dll_entries and entry.compress_type != zipfile.ZIP_STORED
-            )
-            if compressed_dlls:
-                raise ValueError(f"Managed assembly DLLs must be stored uncompressed: {compressed_dlls[:20]}")
-            assembly_mode = f"{len(dll_entries)} individually embedded DLLs (uncompressed)"
+## 2. Inspect the APK before installing
 
-        if sets["armeabi-v7a"] != sets["arm64-v8a"]:
-            raise ValueError("ARMv7 and ARM64 non-assembly native library sets do not match")
-    print(f"APK verified: {package}; minSdk={minimum}; targetSdk={target}")
-    print(f"Managed payload verified: {assembly_mode}")
-    print(f"Native ABI payload verified: {len(sets['armeabi-v7a'])} shared libraries per ABI; all ABI entries are uncompressed")
+After a successful GitHub Actions build, download the self-contained Diagnostic Debug APK artifact from the PR run. It uses package `org.pkforge.app.debug` so it can be installed beside the original `org.pkforge.app` package without uninstalling it. Inspect it with Android SDK Build Tools:
 
-if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("Usage: verify-fire-hd10-apk.py <apk>")
-    try: verify(Path(sys.argv[1]))
-    except (OSError, ValueError, zipfile.BadZipFile, struct.error) as e:
-        raise SystemExit(f"APK compatibility verification failed: {e}")
+```powershell
+aapt dump badging .\PKForge.apk | Select-String "sdkVersion|targetSdkVersion|native-code|package"
+apkanalyzer manifest min-sdk .\PKForge.apk
+apkanalyzer manifest target-sdk .\PKForge.apk
+```
+
+Acceptance:
+- minSdkVersion is 22 or lower.
+- native-code includes armeabi-v7a.
+- the APK includes required native libraries for armeabi-v7a (especially SkiaSharp/HarfBuzz) and does not contain arm64-only native dependencies on the 32-bit process path.
+- managed assemblies are embedded either as a per-ABI assembly-store DSO or as individual DLLs under `assemblies/`; they are not left only in a Fast Deployment override directory.
+- all APK entries under `lib/<abi>/` are ZIP-stored (uncompressed), and individual `assemblies/*.dll` files are also uncompressed when that layout is used.
+- merged manifest has no unexpected required hardware features or permissions.
+- record APK SHA-256: `Get-FileHash .\PKForge.apk -Algorithm SHA256`.
+
+## 3. Install and capture startup behavior
+
+```powershell
+adb install -r .\PKForge.apk
+adb shell am force-stop org.pkforge.app.debug
+adb logcat -c
+adb shell monkey -p org.pkforge.app.debug 1
+Start-Sleep -Seconds 20
+adb logcat -d -v time | Select-String -Pattern "AndroidRuntime|FATAL EXCEPTION|mono|monodroid|PKForge|SkiaSharp"
+adb shell dumpsys meminfo org.pkforge.app.debug
+```
+
+Acceptance:
+- install succeeds without ABI incompatibility.
+- app reaches the home screen and remains usable.
+- no Java default-interface/desugaring crash, missing native library, or startup exception.
+- memory stays within the device's available app heap; record PSS and any OOM warnings.
+
+## 4. Offline acceptance
+
+Turn Wi-Fi and mobile data off from Fire OS quick settings. For an ADB-controlled test, where supported:
+
+```powershell
+adb shell svc wifi disable
+adb shell svc data disable
+```
+
+Then verify, in order:
+1. Cold launch and home screen.
+2. Open a local save from the tablet's storage.
+3. Browse party, boxes, items, moves, stats, and summaries.
+4. Make a harmless edit to a disposable copy, save it, close it, and reopen it.
+5. Open the local Bank; deposit, move, and withdraw a test Pokémon.
+6. Open the local Item Bank and perform a reversible test transfer.
+7. Open restore points and restore a disposable save copy.
+8. Export all PKForge data to a local folder or local share target; confirm the ZIP exists and is non-zero.
+9. Import that ZIP into a test profile or after preserving a fresh safety archive; verify the merge does not overwrite existing Bank data.
+10. Verify the Poképark, bundled sprites, and all ordinary editor screens still work. Optional remote cries, weather, and add-on art may be unavailable, but must fall back cleanly and must not block save editing.
+
+Restore Wi-Fi after testing:
+
+```powershell
+adb shell svc wifi enable
+adb shell svc data enable
+```
+
+## 5. SAF and save-integrity acceptance
+
+Use a copy of a real save, never the only original.
+
+1. In Games and folders, link a local folder on internal storage (then repeat on microSD if available).
+2. Open a save through the SAF file picker.
+3. Record the original file's SHA-256 on the PC before copying it to the test location.
+4. Make one reversible edit to the test copy and save.
+5. Close/reopen the save in PKForge; verify the edited value reads back.
+6. Export the save and compare it with the expected edited copy. Confirm the app-created restore point exists.
+7. Revoke/regrant the folder permission and verify PKForge reports a recoverable access error rather than deleting or corrupting data.
+8. Test a provider that cannot safely open with SAF rwt mode; PKForge must fail closed and leave the file unchanged.
+
+## 6. Evidence to keep
+
+- Device properties and ABI output.
+- APK SHA-256, minSdk, targetSdk, native-code list, and merged manifest.
+- GitHub Actions run URL and exact test/build results.
+- Startup logcat excerpt and dumpsys meminfo output.
+- Offline checklist results.
+- Save-copy hashes before/after, plus confirmation that the original backup remains recoverable.
+
+A successful build is not proof of API22 compatibility. The release gate is a successful install, launch, offline workflow, SAF save round-trip, and no data-loss behavior on this physical tablet.
+
+
+## 7. RetroArch battery-save acceptance (the six-game playthrough)
+
+The project has a dedicated RetroArch folder scanner and a RetroArch rzip battery-save container reader/writer. Validate with disposable copies of the actual saves from the cores the player uses; a passing synthetic test is not a substitute for this.
+
+Planned games and systems:
+- FireRed and Emerald: Game Boy Advance (mGBA or gpSP core).
+- HeartGold, Platinum, Black, and Black 2: Nintendo DS (choose and record the RetroArch DS core, such as melonDS or DeSmuME where available on the device).
+
+Procedure:
+1. In RetroArch, make an ordinary in-game save (not a save state), then close the content/core cleanly.
+2. Find the RetroArch Save Files directory in Settings → Directory. Record the exact path and core-specific subfolder. Do not assume every core uses the same extension or folder.
+3. Copy one battery save to a separate test folder. Record its file name, extension, byte size, and SHA-256 on the PC if available.
+4. In PKForge, link the RetroArch save folder (or the relevant per-core folder) through Games and folders and scan it. Confirm the intended game is identified from the save bytes / ROM-name hint, not just the extension.
+5. Open the disposable copy, make one harmless edit, save, close PKForge, and reopen the save in PKForge. Confirm the edit remains.
+6. Open that edited copy in the same RetroArch core and confirm the game loads and reflects the edit. Do not test first on the only working save.
+7. Repeat once for each GBA and DS core actually used. Include at least one case where the save is stored as RetroArch rzip if that option is enabled; otherwise test the ordinary raw battery save.
+8. Repeat with Wi-Fi disabled. Scanning and editing existing local saves must not require a network connection.
+
+Never select RetroArch state files (.state, .state1, .state.auto, etc.) as a PKForge save. They are snapshots of emulator execution, not cartridge battery saves. Always close the core before PKForge edits; otherwise the still-running emulator may later overwrite PKForge's changes.
+
+
+## 8. Fire HD 10 (2017) RetroArch core selection
+
+The Fire HD 10 (2017) runs a 32-bit Android userspace (armeabi-v7a), even though its MT8173 CPU is 64-bit. Install/use 32-bit ARM cores; an ARM64-only core cannot load in a 32-bit process.
+
+For the user's intended sequence:
+- FireRed and Emerald (GBA): start with the already-installed gpSP core. mGBA is an alternative if its 32-bit core is available and performs well on the device.
+- HeartGold, Platinum, Black, and Black 2 (DS): the newer melonDS DS core is documented as Android arm64-only, so do not target it for this tablet. Test RetroArch's DeSmuME or DeSmuME 2015 armeabi-v7a core instead. The RetroArch Android 32-bit buildbot publishes both DS core binaries. Actual speed, frame pacing, audio and touch controls remain physical-device acceptance tests.
+
+RetroArch's universal Android package supports armeabi-v7a; the aarch64-only package does not. Do not replace a working RetroArch install without first checking its package/ABI and making a backup of its configuration and save folders.
+
+Test the DS core with one disposable HeartGold or Platinum save before moving the playthrough to it. Keep the same core/version for a game once saves are established, and use PKForge only after RetroArch has closed that content cleanly.
+
+
+## 9. Offline item enrichment acceptance
+
+The Bag and Item Bank can request optional item art, lore, and descriptions from PokéAPI. These are display enrichments, not save-edit or transfer requirements.
+
+1. With Wi-Fi disabled, open a save's Bag and navigate over an item with no cached online art/lore. The screen must remain responsive; cached art/lore should still appear, otherwise a local placeholder/no description is acceptable.
+2. Open the Item Bank and move through uncached item descriptions. These requests must return without waiting for the HTTP timeout; the Item Bank and local transfers remain usable.
+3. Re-enable Wi-Fi and revisit an uncached item after the short retry window. Its art/lore/description should be eligible to download and cache.
+4. A genuinely missing item (HTTP 404) may use a longer negative cache. An offline or timed-out request must not become a long-lived 'item not found' result.
+5. Repeat after upgrading from an older app version: old empty .miss markers created by transient failures should be ignored/removed and retried while connected.
+
+
+## 10. Automated APK compatibility gate
+
+The repository includes `scripts/verify-fire-hd10-apk.py`. CI runs it after building and locating the Diagnostic Debug APK, before artifact upload. It parses the APK's binary Android manifest and checks minSdk, native ABI folders, required MAUI/SkiaSharp libraries, ELF class/machine, matching non-assembly native library name sets, embedded managed assemblies (per-ABI store DSOs or the individual Mono DLL layout), and uncompressed storage for every file under each `lib/<abi>/` folder. Individual DLL entries are also required to be uncompressed.
+
+To rerun on Windows (Python 3 required):
+
+```powershell
+py .\scripts\verify-fire-hd10-apk.py .\PKForge.apk
+```
+
+## 11. RetroArch core packages for this tablet
+
+Amazon lists the Fire HD 10 (2017, KFSUWI) as Android 5.1/API22 and 32-bit ABI. RetroArch distinguishes universal `com.retroarch`, 32-bit-only `com.retroarch.ra32`, and 64-bit-only `com.retroarch.aarch64`. Keep the current working RetroArch installation unless you verify the package/ABI first.
+
+Official ARMv7 Android core downloads:
+- GBA mGBA: https://buildbot.libretro.com/nightly/android/latest/armeabi-v7a/mgba_libretro_android.so.zip
+- DS DeSmuME 2015: https://buildbot.libretro.com/nightly/android/latest/armeabi-v7a/desmume2015_libretro_android.so.zip
+- DS DeSmuME: https://buildbot.libretro.com/nightly/android/latest/armeabi-v7a/desmume_libretro_android.so.zip
+
+Manual core-install instructions: https://docs.libretro.com/guides/download-cores/. The newer melonDS DS core lists Android arm64 only, so it is not a match for this tablet's 32-bit app ABI: https://github.com/EmulationOnline/libnds#compatibility.
+
+For the intended games, keep the existing gpSP first for FireRed/Emerald; mGBA is an alternative 32-bit GBA core if desired. For HeartGold, Platinum, Black and Black 2, start with DeSmuME 2015 and test the physical device before committing the playthrough to it. DeSmuME can also be tried if performance or compatibility requires it. These are compatible ABI candidates, not performance-verified on the Fire tablet.
