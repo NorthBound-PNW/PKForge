@@ -471,6 +471,12 @@ public sealed class PokeparkSpriteService
             .Select(parts => parts[1].Trim()).Select(id => names.TryGetValue(id, out var name) ? name : id.StartsWith('<') ? "" : id)
             .Where(name => name.Length > 0).Distinct().ToArray();
 
+    private static bool HasInternet()
+    {
+        try { return Connectivity.Current.NetworkAccess is NetworkAccess.Internet or NetworkAccess.ConstrainedInternet; }
+        catch { return false; }
+    }
+
     private static async Task<byte[]> ReadAsync(string remote, string directory, string file, int limit)
     {
         var path = Path.Combine(directory, file);
@@ -478,7 +484,7 @@ public sealed class PokeparkSpriteService
             return await File.ReadAllBytesAsync(path).ConfigureAwait(false);
         // The park has bundled still sprites while these optional animations/portraits load.
         // Fail immediately offline instead of making every resident wait for the 12-second HTTP timeout.
-        if (Connectivity.Current.NetworkAccess is not (NetworkAccess.Internet or NetworkAccess.ConstrainedInternet))
+        if (!HasInternet())
             throw new HttpRequestException("Optional park art is not cached and the device is offline.");
         using var response = await Http.GetAsync(Root + (remote.Length > 0 ? remote + "/" : "") + file, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
