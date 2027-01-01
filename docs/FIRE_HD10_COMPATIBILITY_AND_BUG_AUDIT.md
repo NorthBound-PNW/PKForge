@@ -277,3 +277,14 @@ One-time paint markers identify whether the first background, Home stage or Setu
 ### Acceptance
 
 The next current-head CI run must pass Domain/Engine tests, Android Debug build and the Fire HD 10 APK verifier before installing a diagnostic. Physical acceptance still requires a visible responsive Home screen, then separate offline, SAF, backup/restore, memory/performance and disposable GBA/DS save round-trip checks. Never use the only save for a destructive test.
+
+## 2027-01-01: low-memory and production startup hardening
+
+The Fire HD 10 (2017) has 2 GB physical RAM and a small default application heap (Amazon's device specification lists 128 MB, with a larger-heap option). This app includes substantial managed and native image data, so the Android memory budget is a practical compatibility concern even after the ARMv7 package is correct.
+
+- The manifest now requests `android:largeHeap="true"` for the application. This asks Android for a larger Dalvik/ART heap limit; it is not a reservation, a guarantee that memory is available, or a substitute for releasing unused native bitmaps. The APK verifier checks the compiled binary manifest, so this setting cannot silently disappear from the delivered build.
+- `MainActivity.OnTrimMemory` now releases artwork caches starting at `TrimMemory.RunningLow`, rather than waiting until the app is already backgrounded. The signal is available on this tablet's API 22 (added in API 16). The art caches can be rebuilt from bundled assets and are registered with `ArtMemory`; save data and user-created files are not part of this release path.
+- The .NET 10 JNI marshal-method optimization is now disabled in the main Android project configuration, not only in diagnostic builds. This makes the production APK use the same conservative path exercised by diagnostics. Microsoft documents that .NET 10 enables marshal methods by default and that problems with this path can appear as startup hangs: https://learn.microsoft.com/dotnet/maui/whats-new/dotnet-10#marshal-methods-enabled-by-default.
+- The project remains installable on API 22 (min API 21), with D8 and Java desugaring enabled. This is a deliberate compatibility exception: current .NET 10 MAUI templates recommend API 24 because desugaring/default-interface-method runtime crashes can occur below it. The project cannot raise min API to 24 while supporting this tablet. A successful CI build does not eliminate that residual physical-runtime risk.
+
+These settings improve the expected memory and startup compatibility envelope; they do not establish physical acceptance. Continue to verify startup, screen responsiveness, memory pressure while browsing large boxes, app/background return, SAF read/write and disposable-save round-trips on KFSUWI.
