@@ -297,3 +297,21 @@ For each work session append/update:
 - Artifact: `pkforge-apk`, ID **18393544293**, Actions download ZIP SHA-256 `2d23a7e4be0955532c1306374c31139b7e7149d59cd14ed5690303e352dbb933`; expires 2027-01-04 09:40:43 UTC. It is a diagnostic build with a separate app ID, intended to install alongside `org.pkforge.app`.
 - This supersedes the earlier fixed-unverified packaging notes above. **Automated packaging gate is now verified. Physical startup/runtime is still unverified** until the user installs and launches `PKForge Diagnostics` on KFSUWI / Fire OS 5.7.1.0. Do not uninstall the original app, change RetroArch settings, or modify the user's only game save for this test.
 - Next exact test: install the artifact, launch `org.pkforge.app.debug`, and verify it stays open. If startup fails, capture a fresh logcat under the diagnostic package ID. Only after launch succeeds proceed to offline, SAF, local backup/restore and disposable RetroArch save round-trip acceptance.
+
+
+
+## 2027-01-01 Fire HD 10 startup investigation — current diagnostic revision
+
+- Physical-device evidence from the previously installed diagnostic APK: Android/.NET and the MAUI builder complete; `App` construction completes; the last logged startup milestone was `resolving HomePage`. The supplied log contained no `FATAL EXCEPTION`, no ANR report and no stack trace. This localizes the stall to HomePage dependency resolution or construction, but does **not** identify a root cause.
+- Added diagnostic checkpoints around each service resolved by the Home-page dependency graph, the HomePage constructor's major build stages, the first touch-mode read, and the diagnostic `getprop` subprocess. These checkpoints are intended to replace broad, repeated logcat captures with one short startup trace.
+- Removed avoidable PKHeX initialization from the startup path:
+  - `LegalizerService` now loads English `GameStrings` only when a generation/legality action needs those names.
+  - AutoMod global switches are initialized once, immediately before the first AutoMod generation call rather than when the legalizer service is constructed.
+  - `LegalityAssistService.Shared`, which is registered during MAUI startup, now defers its English `GameStrings` load until a legality-assist action is actually used.
+  - `LegalityService` is only a lightweight adapter and was left unchanged.
+- Hardened optional network checks so a Connectivity-provider exception is treated as offline in version-sprite and Poképark-sprite paths. Item lore's negative-cache write now also tolerates an inaccessible cache directory.
+- Pinned `AndroidDexTool=d8` and `AndroidEnableDesugar=true` explicitly for the API 22 compatibility target. These settings are the .NET 10 D8 defaults, but are now explicit in the project file.
+- Microsoft documents that .NET 10 still supports Android API 21, but recommends API 24 as the template minimum because Java default-interface-method use can cause runtime issues on earlier versions. The Fire HD 10's API 22 is therefore below the recommended baseline: explicit desugaring is necessary, but it cannot replace physical-device acceptance testing.
+- The old ART `JobIntentService$JobServiceEngineImpl` “previously-failed class” message has not been tied to the HomePage stall. The previous log did not include the initial cause, so it remains an unresolved warning, not a confirmed root cause.
+- Validation: **pending** on the latest branch head after these changes. The earlier 2027-01-01 artifact that passed the packaging verifier still froze on the tablet and must not be reused. No new APK is ready until the latest CI test suites, Android build, and APK verifier all pass.
+- Physical acceptance remains outstanding: launch on KFSUWI/Fire OS 5.7.1.0, capture the new compact startup checkpoints, then verify offline use, SAF access, backup/restore and a disposable RetroArch save round-trip. Do not clear app data, uninstall the original PKForge package, or modify the only FireRed save for this diagnostic pass.
