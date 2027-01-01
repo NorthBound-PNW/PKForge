@@ -371,3 +371,5 @@ After the next launch reaches a usable Home screen, include these additional acc
 - Do not treat `largeHeap` as proof that memory is sufficient: the operating system may still constrain a 32-bit process, and the app must continue to release unneeded native bitmaps.
 
 The next diagnostic package must not be installed until its own current-head CI test/build/verifier run passes. Keep the original app, RetroArch and user saves untouched.
+
+Also verify launcher-widget lifecycle after the next tablet build: add/refresh the Pokéwalker, Partner, Egg and Poképark widgets where supported; compare day totals and local-day transitions with the tablet clock; confirm they update while PKForge is closed and do not restart or hang the app. The widget path now uses the same native local calendar helper as Home.
