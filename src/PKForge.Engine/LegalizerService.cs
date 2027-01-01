@@ -14,7 +14,10 @@ namespace PKForge.Engine;
 public sealed partial class LegalizerService : ILegalizerService
 {
     private static readonly object TrainerGenerationLock = EncounterSearch.Gate;
-    private readonly GameStrings _strings = GameInfo.GetStrings("en");
+    // Game strings are only needed by generation/legalization, not when the Home page creates its view models.
+    // Defer this sizable PKHeX data load until the first actual legalizer operation.
+    private readonly Lazy<GameStrings> _strings = new(() => GameInfo.GetStrings("en"));
+    private GameStrings Strings => Strings.Value;
     private readonly IGenerationOwnershipSettings? _ownershipSettings;
 
     public LegalizerService(IGenerationOwnershipSettings? ownershipSettings = null) =>
@@ -128,7 +131,7 @@ public sealed partial class LegalizerService : ILegalizerService
             : TrainerInfoExtensions.IsFromTrainerNoVersion(save, made) ? $"{GenerationOutcome.MadeLegal} It comes from {GameName(made.Version)}."
             : $"{GenerationOutcome.MadeLegal} Its trainer is the event's.";
         if (BallAsked(save, set) is not { } ball || IsIn(made, ball)) return told;
-        var (asked, given) = (A(_strings.balllist[(int)ball]), A(_strings.balllist[made.Ball]));
+        var (asked, given) = (A(Strings.balllist[(int)ball]), A(Strings.balllist[made.Ball]));
         // Impossible is only said of a ball no encounter allows: the other choices may be what stops it.
         return SourcesOf(save, made.Species, made.Form, ball) is null ? $"{told} It can't come in {asked}, so it's in {given}."
             : $"{told} PKForge couldn't make it in {asked}, so it's in {given}.";
@@ -552,7 +555,7 @@ public sealed partial class LegalizerService : ILegalizerService
         created.WriteDecryptedDataParty(data);
         var info = new BankEntryInfo(
             created.Species, created.Form, created.IsShiny,
-            created.IsNicknamed ? created.Nickname : _strings.specieslist[created.Species],
+            created.IsNicknamed ? created.Nickname : Strings.specieslist[created.Species],
             created.CurrentLevel, created.Format, "Generated", EntityBytes.FormatOf(created), created.HeldItem, EntitySprite.Traits(created));
         return new GeneratedEntity(data, info);
     }
@@ -575,7 +578,7 @@ public sealed partial class LegalizerService : ILegalizerService
                     ? new GenerationOutcome(true, $"Generated {placed}; storage is now full.")
                     : new GenerationOutcome(false, "No empty PC slots.");
 
-            var name = _strings.specieslist[Math.Clamp(id, 1, _strings.specieslist.Length - 1)];
+            var name = Strings.specieslist[Math.Clamp(id, 1, Strings.specieslist.Length - 1)];
             var outcome = GenerateFromShowdown(session, slot.Value.Box, slot.Value.Slot, name, false, OptionsFor(null));
             if (outcome.Success) placed++;
             onProgress?.Invoke(placed, species.Count);
@@ -929,7 +932,7 @@ public sealed partial class LegalizerService : ILegalizerService
     }
 
     /// <summary>Hisui's own Poké, Great, Ultra and Heavy Balls answer to the older ones' names.</summary>
-    private bool IsIn(PKM pk, Ball ball) => _strings.balllist[pk.Ball] == _strings.balllist[(int)ball];
+    private bool IsIn(PKM pk, Ball ball) => Strings.balllist[pk.Ball] == Strings.balllist[(int)ball];
 
     /// <summary>The games, and the kinds of encounters, a species can come from in a given ball.</summary>
     internal sealed record BallSources(IReadOnlyList<GameVersion> Games, IReadOnlyList<EncounterTypeGroup> Groups);
@@ -1346,7 +1349,7 @@ public sealed partial class LegalizerService : ILegalizerService
     private string BuildShowdownText(GenerationRequest request, EntityContext context)
     {
         var text = new StringBuilder();
-        var speciesName = _strings.specieslist[request.Species];
+        var speciesName = Strings.specieslist[request.Species];
         // Showdown names spell the Nidoran pair with a suffix; the gender sign alone
         // misparses as the wrong sibling.
         if (request.Species is (int)PKHeX.Core.Species.NidoranM) speciesName = "Nidoran-M";
@@ -1355,7 +1358,7 @@ public sealed partial class LegalizerService : ILegalizerService
         {
             // "Rotom" + "-" + "Wash" => "Rotom-Wash"; the showdown parser matches form
             // names ignoring case and dash/space differences, so the display name works.
-            var forms = FormConverter.GetFormList((ushort)request.Species, _strings.Types, _strings.forms, context);
+            var forms = FormConverter.GetFormList((ushort)request.Species, Strings.Types, Strings.forms, context);
             if (request.Form < forms.Length && forms[request.Form].Length > 0)
                 speciesName = $"{speciesName}-{ShowdownParsing.GetShowdownFormName((ushort)request.Species, forms[request.Form])}";
         }
@@ -1364,16 +1367,16 @@ public sealed partial class LegalizerService : ILegalizerService
             text.AppendLine($"Level: {Math.Clamp(level, 1, 100)}");
         if (request.Shiny)
             text.AppendLine("Shiny: Yes");
-        if (request.Nature is { } nature && nature < _strings.natures.Length)
-            text.AppendLine($"{_strings.natures[nature]} Nature");
-        if (request.Ability is { } ability && ability < _strings.abilitylist.Length)
-            text.AppendLine($"Ability: {_strings.abilitylist[ability]}");
-        if (request.Ball is { } ball && ball < _strings.balllist.Length)
-            text.AppendLine($"Ball: {_strings.balllist[ball]}");
+        if (request.Nature is { } nature && nature < Strings.natures.Length)
+            text.AppendLine($"{Strings.natures[nature]} Nature");
+        if (request.Ability is { } ability && ability < Strings.abilitylist.Length)
+            text.AppendLine($"Ability: {Strings.abilitylist[ability]}");
+        if (request.Ball is { } ball && ball < Strings.balllist.Length)
+            text.AppendLine($"Ball: {Strings.balllist[ball]}");
         foreach (var move in request.Moves ?? [])
         {
-            if (move > 0 && move < _strings.movelist.Length)
-                text.AppendLine($"- {_strings.movelist[move]}");
+            if (move > 0 && move < Strings.movelist.Length)
+                text.AppendLine($"- {Strings.movelist[move]}");
         }
         return text.ToString();
     }
