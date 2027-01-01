@@ -27,6 +27,8 @@ After a successful GitHub Actions build, download the self-contained Diagnostic 
 
 For this API 22 tablet, the Android project explicitly pins D8 and Java desugaring. .NET 10 still supports API 21, but its current guidance recommends API 24 to avoid certain Java default-interface-method runtime failures on older Android releases. API 22 is therefore a below-recommendation compatibility target, not one that the manifest or build alone can certify; the physical startup check below is mandatory.
 
+The current diagnostic build also sets `AndroidEnableMarshalMethods=false` **only for the diagnostic configuration**. Microsoft's .NET 10 release notes describe Android marshal-method startup hangs and recommend testing with this setting disabled. The PR artifact therefore tests that specific runtime path; this does not change production/release settings or prove the cause until the tablet is launched and the result is observed.
+
 ```powershell
 aapt dump badging .\PKForge.apk | Select-String "sdkVersion|targetSdkVersion|native-code|package"
 apkanalyzer manifest min-sdk .\PKForge.apk

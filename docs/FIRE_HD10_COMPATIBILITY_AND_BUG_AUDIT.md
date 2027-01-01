@@ -157,3 +157,17 @@ The Android project now explicitly pins D8 and Java desugaring. This is importan
 The earlier ART message about a previously-failed `JobIntentService$JobServiceEngineImpl` class remains unexplained. The captured excerpt lacks its original `Caused by` failure and does not establish that it caused the HomePage stall. Do not treat it as the root cause without the next trace.
 
 **Status:** source diagnostics and startup-load reductions committed; latest CI validation pending. No replacement APK is approved for physical testing until the current-head Domain tests, Engine tests, Android package build and APK verifier all pass. Physical launch, offline behavior, SAF, memory, backup/restore and real-save round-trip remain unverified.
+
+
+## Exact diagnostic revision passed CI — 2027-01-01
+
+Run [53133057798](https://github.com/NorthBound-PNW/PKForge/actions/runs/53133057798), revision `370459fd18b856534a923ce14d8e0ab56821b04d`, completed successfully:
+
+- Domain: **2,688 passed; 0 failed; 0 skipped**.
+- Engine: **3,112 passed; 0 failed; 0 skipped**.
+- Android Debug APK build succeeded with **zero warnings and zero errors**.
+- Fire HD 10 APK verifier passed: package `org.pkforge.app.diag53133057798a1`, minSdk 21, targetSdk 36, assembly-store DSO in each ABI, 13 non-assembly shared libraries per ABI and every library entry uncompressed.
+- Artifact ID `18398952667`; uploaded ZIP SHA-256 `1d0c8e551bd183dda09c479a487e28eee4b1deae4c3c37e75f5ba9d615ff6da9`. Extracted APK SHA-256 `90d74599b6a84849c30415a0f9ddea4794b5eed0ea73c00b2bfd97cbe7700f5a`.
+- The diagnostic-only build disables .NET 10 marshal methods (`AndroidEnableMarshalMethods=false`) while production settings remain unchanged. This tests the documented startup-hang hypothesis; it is not yet a proven root cause or permanent fix.
+
+**Physical validation remains pending:** the new APK has not been launched on the tablet. On-device startup, API 22 runtime behavior, memory, offline use, SAF and disposable save round-trips remain required before this PR can be merged or released.

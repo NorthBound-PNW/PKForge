@@ -317,3 +317,18 @@ For each work session append/update:
 - The old ART `JobIntentService$JobServiceEngineImpl` “previously-failed class” message has not been tied to the HomePage stall. The previous log did not include the initial cause, so it remains an unresolved warning, not a confirmed root cause.
 - Validation: **pending** on the latest branch head after these changes. The earlier 2027-01-01 artifact that passed the packaging verifier still froze on the tablet and must not be reused. No new APK is ready until the latest CI test suites, Android build, and APK verifier all pass.
 - Physical acceptance remains outstanding: launch on KFSUWI/Fire OS 5.7.1.0, capture the new compact startup checkpoints, then verify offline use, SAF access, backup/restore and a disposable RetroArch save round-trip. Do not clear app data, uninstall the original PKForge package, or modify the only FireRed save for this diagnostic pass.
+
+
+## 2027-01-01 final diagnostic APK validation — run 53133057798
+
+- Validated code revision: `370459fd18b856534a923ce14d8e0ab56821b04d`.
+- GitHub Actions run [53133057798](https://github.com/NorthBound-PNW/PKForge/actions/runs/53133057798) completed successfully.
+- Domain tests: **2,688 passed, 0 failed, 0 skipped**.
+- Engine tests: **3,112 passed, 0 failed, 0 skipped**. The additional test covers a level-50 Solgaleo request in the actual Sun save version (`GameVersion.SN`) and verifies the documented level-100 fallback. It uses the existing 40-second timeout guard.
+- Android Debug APK build: **succeeded, 0 warnings, 0 errors**.
+- APK verifier: **passed**. Package `org.pkforge.app.diag53133057798a1`; launcher label `PKForge Diagnostics 53133057798`; minSdk 21; targetSdk 36; per-ABI assembly-store DSOs; 13 non-assembly native libraries per ABI; all `lib/<abi>/` entries ZIP-stored uncompressed.
+- Artifact `pkforge-apk`: ID **18398952667**, uploaded ZIP size **168,239,395 bytes**, SHA-256 `1d0c8e551bd183dda09c479a487e28eee4b1deae4c3c37e75f5ba9d615ff6da9`; expires 2027-01-04 11:44:36 UTC.
+- Extracted APK: **403,656,643 bytes**; SHA-256 `90d74599b6a84849c30415a0f9ddea4794b5eed0ea73c00b2bfd97cbe7700f5a`.
+- The diagnostic configuration sets `AndroidEnableMarshalMethods=false` only in `DiagnosticBuild`, to test the .NET 10 startup-hang report. Production/release build settings have not been changed by this diagnostic experiment.
+- **Physical-device acceptance remains outstanding.** This APK has not yet been launched on KFSUWI. The original `org.pkforge.app`, prior `org.pkforge.app.debug` diagnostic install, RetroArch, and all saves must remain installed/untouched. Install this new run-specific package alongside them; use the ordered startup trace to identify the next failure stage.
+- Still unverified on the tablet: startup, memory use, offline operation, SAF folder/save access, backup/restore, and disposable GBA/DS RetroArch save round-trips. Keep PR #1 draft and do not merge/release until those physical gates pass.
