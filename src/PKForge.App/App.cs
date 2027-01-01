@@ -80,7 +80,7 @@ public sealed class App : Application
     /// <summary>The Home in use: the next one takes its place.</summary>
     private static WeakReference<Views.HomePage>? _home;
 
-    private static T ResolveStartupService<T>(IServiceProvider services)
+    private static T ResolveStartupService<T>(IServiceProvider services) where T : notnull
     {
         Trace($"startup resolve {typeof(T).Name} enter");
         var instance = services.GetRequiredService<T>();
@@ -113,9 +113,9 @@ public sealed class App : Application
         _ = ResolveStartupService<PKForge.Domain.ILegalizerService>(services);
         _ = ResolveStartupService<Theme.ThemeService>(services);
         _ = ResolveStartupService<ViewModels.BoxBrowserViewModel>(services);
-        var viewModel = ResolveStartupService<ViewModels.SavePickerViewModel>(services);
-        Trace("constructing HomePage");
-        var page = new Views.HomePage(viewModel);
+        _ = ResolveStartupService<ViewModels.SavePickerViewModel>(services);
+        Trace("resolving HomePage instance");
+        var page = services.GetRequiredService<Views.HomePage>();
         Trace("HomePage constructor returned");
         _home = new(page);
         Services.PerfTrace.Log("start.home-resolve", homeWatch);
