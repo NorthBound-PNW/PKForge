@@ -474,7 +474,7 @@ The follow-up audit found two production/diagnostic mismatches and one avoidable
 
 The APK verifier now parses the compiled `application` manifest element and requires the `largeHeap` boolean in addition to the existing min-SDK, ABI/ELF, embedded assembly and uncompressed-library checks. The current-head CI run must pass all test suites, Android Debug build, and this stricter verifier before the next tablet install is recommended.
 
-Residual risk: .NET 10 MAUI recommends API 24 for new projects because Java default-interface-method desugaring can produce runtime failures below API 24. This project remains min API 21 so the API 22 Fire HD 10 can install it; D8/desugaring are enabled, but only a physical API 22 test can establish runtime compatibility. Keep original `org.pkforge.app`, RetroArch and all saves untouched; keep the PR draft and unmerged.
+Residual risk: .NET 10 MAUI recommends API 24 for new projects because Java default-interface-method desugaring can produce runtime failures below API 24. This project now sets min API 22, matching the Fire OS 5 baseline; D8/desugaring are enabled, but only a physical API 22 test can establish runtime compatibility. Keep original `org.pkforge.app`, RetroArch and all saves untouched; keep the PR draft and unmerged.
 
 ### Android lifecycle time-path follow-up
 
@@ -490,3 +490,7 @@ The targeted audit covered all 19 Android platform C# files, the app entry point
 - device-local filenames: data transfer archives and PKForge folder exports.
 
 The standard Poképark widget, live-park widget and Android widget date/mood/egg rendering now all use the native Android local calendar. Android folder-picker handling also now uses a local task source so a pre-canceled request returns safely without launching or dereferencing cleared picker state.
+
+### Fire OS 5 minimum and heap-aware artwork cache
+
+The Android minimum SDK is now API 22, matching the Fire OS 5 baseline and this KFSUWI tablet. The APK verifier requires minSdk 22 exactly. The decoded sprite cache now reads `ActivityManager.LargeMemoryClass`: a 256 MB-or-smaller large heap gets a 512-entry cache cap; larger heap classes retain 1,024. This bounds artwork accumulation more conservatively on the Fire HD 10 while allowing larger devices to retain more. The main project now disables .NET 10 JNI marshal methods in production as well as diagnostic builds, and the manifest requests `largeHeap=true`; the verifier enforces the compiled manifest flag.
