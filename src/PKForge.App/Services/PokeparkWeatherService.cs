@@ -103,7 +103,7 @@ public sealed class PokeparkWeatherService
     {
         if (City is not { } city) return null;
         var place = Place;
-        if (Current is { } current && ParkRealWeather.Fresh(current, city, DateTimeOffset.Now)) return current;
+        if (Current is { } current && ParkRealWeather.Fresh(current, city, DateTimeOffset.UtcNow)) return current;
         if (!HasInternet()) return null;
         if (Interlocked.Exchange(ref _busy, 1) == 1) return Current;
         try
@@ -121,7 +121,7 @@ public sealed class PokeparkWeatherService
             }
             if (ParkRealWeather.ParseCurrentCode(await Http.GetStringAsync(ParkRealWeather.ForecastUrl(latitude, longitude), cancellationToken)) is not { } code) return null;
             var weather = ParkRealWeather.FromWmo(code);
-            var reading = new ParkWeatherReading(city, latitude, longitude, weather, DateTimeOffset.Now, ParkRealWeather.IsSnow(code));
+            var reading = new ParkWeatherReading(city, latitude, longitude, weather, DateTimeOffset.UtcNow, ParkRealWeather.IsSnow(code));
             Reading = reading;
             AppLog.Info("pokepark", $"Real weather: {weather}");
             return reading;
