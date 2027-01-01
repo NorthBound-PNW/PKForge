@@ -494,3 +494,7 @@ The standard Poképark widget, live-park widget and Android widget date/mood/egg
 ### Fire OS 5 minimum and heap-aware artwork cache
 
 The Android minimum SDK is now API 22, matching the Fire OS 5 baseline and this KFSUWI tablet. The APK verifier requires minSdk 22 exactly. The decoded sprite cache now reads `ActivityManager.LargeMemoryClass`: a 256 MB-or-smaller large heap gets a 512-entry cache cap; larger heap classes retain 1,024. This bounds artwork accumulation more conservatively on the Fire HD 10 while allowing larger devices to retain more. The main project now disables .NET 10 JNI marshal methods in production as well as diagnostic builds, and the manifest requests `largeHeap=true`; the verifier enforces the compiled manifest flag.
+
+### Serialized image decoding on low-memory devices
+
+On devices with `ActivityManager.LargeMemoryClass <= 256`, SpriteService now allows one decode at a time instead of the prior minimum of two (normally processor-count minus one). Larger devices retain the parallel path. This reduces concurrent native bitmap allocations during box/dex browsing; it is a throughput trade-off, not a UI-thread wait, because decodes continue on worker tasks.
