@@ -391,3 +391,29 @@ GitHub Actions run [53144049077](https://github.com/NorthBound-PNW/PKForge/actio
 The runbook's API 22 trace instructions now reflect that the device intentionally skips key PNG open/buffer/decode and instead expects the one-time fallback marker and `KeysOf done (0 images)`.
 
 **Physical acceptance remains pending.** The new APK has not yet been confirmed to reach HomePage on KFSUWI. Offline workflows, SAF, backup/restore, memory/performance, and disposable GBA/DS save round-trips also remain outstanding. Keep PR #1 draft/unmerged. Never test destructive operations against the user's only save.
+
+
+## 2027-01-01 Fire HD 10 status-strip trace and AutoMod source-version validation
+
+The latest physical log from package `org.pkforge.app.diag53144049077a1` confirms the API 21–22 glyph fallback works. HomePage builds the filter/restore controls, header row, shelf area, destination cards, body, grid background, footer and title bar. The last recorded marker is `HomePage status strip enter`, before `HomePage status strip done`. The Skia key-art decoder is no longer the blocking operation.
+
+Added diagnostic markers to `DsChrome.StatusStripWithClock`, `BatteryGauge` and `StatusClock` to isolate:
+- status-strip row and label construction;
+- battery gauge construction, initial refresh, Android battery-broadcast receiver entry/exit and returned battery values;
+- clock construction, formatting and Android 12/24-hour preference lookup;
+- right-side and final Grid assembly.
+
+Automated validation also exposed and fixed an independent AutoMod configuration problem:
+- `LegalizeKeepingOrigin` now initializes the same process-wide AutoMod configuration used by the generation paths before direct repair/legalize calls.
+- The wrapper project `src/PKForge.AutoMod/PKForge.AutoMod.csproj` imports the pinned plugin submodule's `Directory.Build.props`, so the source-built `PKHeX.Core.AutoMod` assembly carries the pinned plugin version (26.10.19) rather than the wrapper's default assembly version. The pinned PKHeX Core is 26.10.18.
+- `APILegality.EnableDevMode` remains false. In this plugin revision, development mode also compares the pinned Core against the latest upstream release and would incorrectly reject the intentionally pinned/offline source pair. The normal local Core-versus-plugin check is the correct check once the wrapper assembly version is aligned.
+
+Final validated revision: `1ce0299689dec9344c498154644ece3ac5b9c698`. GitHub Actions run [53148390026](https://github.com/NorthBound-PNW/PKForge/actions/runs/53148390026) completed successfully:
+- Domain tests: **2,688 passed, 0 failed, 0 skipped**.
+- Engine tests: **3,112 passed, 0 failed, 0 skipped**.
+- Android Debug APK build: **succeeded, 0 warnings, 0 errors**.
+- Fire HD 10 APK verifier: **passed**; package `org.pkforge.app.diag53148390026a1`, minSdk 21, targetSdk 36; per-ABI managed assembly-store DSOs and required native payload validated; 13 shared native libraries per ABI and all ABI entries uncompressed.
+- Artifact `pkforge-apk`: ID **18405761663**, ZIP size **168,231,976 bytes**, SHA-256 `5ec0b8c5b43ae0e9c000fd0e0daa7e98939f5ccd4b221002688c4c964bf6320f`; expires **2027-01-04 14:04:09 UTC**.
+- Diagnostic launcher label: `PKForge Diagnostics 53148390026`.
+
+**Physical acceptance remains pending.** The next one-at-a-time tablet replacement should install this package only after uninstalling the prior diagnostic package `org.pkforge.app.diag53144049077a1`. The next log should include `DsChrome.StatusStrip`, `BatteryGauge`, and `StatusClock` markers to identify the exact status-strip operation. Keep original `org.pkforge.app`, RetroArch and all saves untouched. After startup reaches Home, offline operation, SAF, backup/restore, memory/performance and disposable GBA/DS save round-trips remain separate acceptance gates. PR #1 remains draft and unmerged.
