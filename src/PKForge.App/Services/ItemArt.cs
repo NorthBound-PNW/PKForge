@@ -1,3 +1,4 @@
+using Microsoft.Maui.Networking;
 using PKForge.Domain;
 
 namespace PKForge.App.Services;
@@ -40,12 +41,22 @@ public static class ItemArt
         var miss = cache + ".miss";
         if (File.Exists(cache)) return cache;
         if (IsFreshMiss(miss) || Environment.TickCount64 < Interlocked.Read(ref _offlineUntil)) return null;
+        if (!HasInternet())
+        {
+            Interlocked.Exchange(ref _offlineUntil, Environment.TickCount64 + 60_000);
+            return null;
+        }
 
         await Gate.WaitAsync().ConfigureAwait(false);
         try
         {
             if (File.Exists(cache)) return cache;
             if (Environment.TickCount64 < Interlocked.Read(ref _offlineUntil)) return null;
+            if (!HasInternet())
+            {
+                Interlocked.Exchange(ref _offlineUntil, Environment.TickCount64 + 60_000);
+                return null;
+            }
             Directory.CreateDirectory(directory);
             var bytes = await Http.GetByteArrayAsync(SpritePack.ItemUrl(slug)).ConfigureAwait(false);
             var partial = cache + ".part";
@@ -72,6 +83,12 @@ public static class ItemArt
         {
             Gate.Release();
         }
+    }
+
+    private static bool HasInternet()
+    {
+        try { return Connectivity.Current.NetworkAccess is NetworkAccess.Internet or NetworkAccess.ConstrainedInternet; }
+        catch { return false; }
     }
 
     private static bool IsFreshMiss(string miss)
