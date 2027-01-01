@@ -17,6 +17,7 @@ public sealed partial class HomePage
 
     private Border BuildAchievementsButton()
     {
+        App.Trace("HomePage achievements button enter");
         Label Text(string text, Color color) => new()
         {
             Text = text, FontFamily = DsChrome.PixelFont, FontSize = UiTokens.TextLabel,
@@ -24,11 +25,14 @@ public sealed partial class HomePage
         };
         _achievementsCount = Text("", UiTokens.InkSoft);
         _achievementsButton = Kit.Tab("Achievements");
+        App.Trace("HomePage achievements icon enter");
+        var achievementIcon = PksmIcons.Icon("achievements", 16, PksmIcons.Ink);
+        App.Trace("HomePage achievements icon done");
         _achievementsButton.Content = new HorizontalStackLayout
         {
             Spacing = 10,
             // Half its 64 px art: sharp pixels, and room above and below inside the button.
-            Children = { PksmIcons.Icon("achievements", 16, PksmIcons.Ink), Text("Achievements", UiTokens.Ink0), _achievementsCount },
+            Children = { achievementIcon, Text("Achievements", UiTokens.Ink0), _achievementsCount },
         };
         // No taller than the Filter button: on a 20:9 phone the shelf needs every line.
         // As much room left of the badge as between the badge and the words.
@@ -36,6 +40,7 @@ public sealed partial class HomePage
         var tap = new TapGestureRecognizer();
         tap.Tapped += (_, _) => ShowAchievementsAsync().Observe("home", ReportError);
         _achievementsButton.GestureRecognizers.Add(tap);
+        App.Trace("HomePage achievements button done");
         return _achievementsButton;
     }
 
