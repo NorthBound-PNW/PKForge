@@ -214,9 +214,33 @@ public static class Kit
     /// <summary>A pad key's art in a canvas, tinted like the footer keys, for keys shown in a painted panel.</summary>
     internal static void PaintKey(SKCanvas c, string glyph, SKRect dest, SKColor? color = null)
     {
-        if (!KeyArt.TryGetValue(glyph, out var art) || KeyImage(art) is not { } image) return;
+        if (!KeyArt.TryGetValue(glyph, out var art)) return;
+        if (KeyImage(art) is not { } image)
+        {
+            PaintKeyFallback(c, glyph, dest, color ?? UiTokens.BagCyanEdge.ToSKColor());
+            return;
+        }
+
         using var tint = new SKPaint { ColorFilter = SKColorFilter.CreateBlendMode(color ?? UiTokens.BagCyanEdge.ToSKColor(), SKBlendMode.SrcIn) };
         c.DrawImage(image, dest, new SKSamplingOptions(SKFilterMode.Nearest, SKMipmapMode.None), tint);
+    }
+
+    /// <summary>
+    /// A vector key for older Android versions where Skia's PNG decoder stalls.
+    /// This keeps painted prompts legible without loading the optional pixel-art PNG.
+    /// </summary>
+    private static void PaintKeyFallback(SKCanvas c, string glyph, SKRect dest, SKColor fillColor)
+    {
+        if (dest.Width <= 0 || dest.Height <= 0) return;
+
+        using var fill = new SKPaint { Color = fillColor, IsAntialias = false, Style = SKPaintStyle.Fill };
+        var radius = MathF.Min(dest.Width, dest.Height) * 0.22f;
+        c.DrawRoundRect(dest, radius, radius, fill);
+
+        var size = MathF.Min(dest.Height * 0.62f, dest.Width * (glyph.Length > 1 ? 0.32f : 0.70f));
+        var fitted = SummaryInk.Fit(glyph, size, dest.Width * 0.84f, bold: true);
+        SummaryInk.Draw(c, fitted, dest.MidX, SummaryInk.Center(dest.MidY, size), size,
+            UiTokens.OnAccent.ToSKColor(), bold: true, align: SKTextAlign.Center);
     }
 
     /// <summary>Loads the art of these keys ahead of the drawing that shows them. Any thread.</summary>
@@ -228,6 +252,15 @@ public static class Kit
 
     private static SKImage? KeyImage(string name)
     {
+        // Android 5.x (API 21–22) can stall indefinitely inside SkiaSharp's PNG decoder,
+        // even with valid image bytes in managed memory. Key art is decorative; use the
+        // existing glyph UI and vector-painted key fallback on these API levels.
+        if (OperatingSystem.IsAndroid() && !OperatingSystem.IsAndroidVersionAtLeast(23))
+        {
+            App.Trace($"Kit.KeyImage {name}: Skia PNG decode disabled on Android API below 23; using glyph fallback");
+            return null;
+        }
+
         App.Trace($"Kit.KeyImage {name}: cache lookup enter");
         if (KeyImages.TryGetValue(name, out var cached))
         {
