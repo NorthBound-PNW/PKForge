@@ -17,7 +17,7 @@ public sealed partial class LegalizerService : ILegalizerService
     // Game strings are only needed by generation/legalization, not when the Home page creates its view models.
     // Defer this sizable PKHeX data load until the first actual legalizer operation.
     private readonly Lazy<GameStrings> _strings = new(() => GameInfo.GetStrings("en"));
-    private GameStrings Strings => Strings.Value;
+    private GameStrings Strings => _strings.Value;
     private readonly IGenerationOwnershipSettings? _ownershipSettings;
 
     public LegalizerService(IGenerationOwnershipSettings? ownershipSettings = null) =>
