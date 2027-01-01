@@ -50,7 +50,7 @@ def manifest_values(b):
                 ni, raw, vt, vd = u32(b, q + 4), u32(b, q + 8), b[q + 15], u32(b, q + 16)
                 name = strings[ni]
                 attrs[name] = strings[raw] if raw != NO_INDEX else vd if vt == 0x10 else (vt, vd)
-            if tag in ("manifest", "uses-sdk"): found[tag] = attrs
+            if tag in ("manifest", "uses-sdk", "application"): found[tag] = attrs
         p += size
     if "manifest" not in found or "uses-sdk" not in found: raise ValueError("Package/SDK metadata missing")
     return found
@@ -60,6 +60,15 @@ def verify(path):
         names = set(apk.namelist())
         meta = manifest_values(apk.read("AndroidManifest.xml"))
         package = meta["manifest"].get("package")
+        if "application" not in meta:
+            raise ValueError("Application metadata missing")
+        large_heap = meta["application"].get("largeHeap")
+        large_heap_enabled = large_heap == "true" or (
+            isinstance(large_heap, tuple) and len(large_heap) == 2
+            and large_heap[0] == 0x12 and large_heap[1] != 0
+        )
+        if not large_heap_enabled:
+            raise ValueError(f"android:largeHeap must be true for this low-memory target, got {large_heap!r}")
         sdk = meta["uses-sdk"]
         minimum, target = sdk.get("minSdkVersion"), sdk.get("targetSdkVersion")
         # The PR diagnostic package is unique per Actions run/attempt because each hosted
@@ -138,7 +147,7 @@ def verify(path):
 
         if sets["armeabi-v7a"] != sets["arm64-v8a"]:
             raise ValueError("ARMv7 and ARM64 non-assembly native library sets do not match")
-    print(f"APK verified: {package}; minSdk={minimum}; targetSdk={target}")
+    print(f"APK verified: {package}; minSdk={minimum}; targetSdk={target}; largeHeap=true")
     print(f"Managed payload verified: {assembly_mode}")
     print(f"Native ABI payload verified: {len(sets['armeabi-v7a'])} shared libraries per ABI; all ABI entries are uncompressed")
 
