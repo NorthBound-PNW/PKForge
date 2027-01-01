@@ -23,7 +23,10 @@ public sealed partial class LegalizerService : ILegalizerService
     public LegalizerService(IGenerationOwnershipSettings? ownershipSettings = null) =>
         _ownershipSettings = ownershipSettings;
 
-    static LegalizerService()
+    // AutoMod's global setup is deliberately deferred: the Home screen constructs this service
+    // through BoxBrowserViewModel, but it cannot generate or legalize anything until a save is open.
+    // Keep the same process-wide settings, and apply them once immediately before the first AutoMod run.
+    private static readonly Lazy<bool> AutoModConfiguration = new(() =>
     {
         // Our AutoMod is source-built against the exact same Core revision, so the
         // NuGet-version mismatch gate does not apply.
@@ -34,7 +37,10 @@ public sealed partial class LegalizerService : ILegalizerService
         // Legends: Arceus has a Poké, a Great, an Ultra and a Heavy Ball of its own, under the same names:
         // without this the older ones are asked for there, refused, and another ball is given.
         LegalEdits.ReplaceBallPrefixLA = true;
-    }
+        return true;
+    });
+
+    private static void EnsureAutoModConfigured() => _ = AutoModConfiguration.Value;
 
     public GenerationOutcome Generate(ISaveEngineSession session, int box, int slot, GenerationRequest request)
     {
@@ -1006,6 +1012,7 @@ public sealed partial class LegalizerService : ILegalizerService
 
     private APILegality.AsyncLegalizationResult GenerateLegal(SaveEngineSession session, ShowdownSet set, GenerationOptions options)
     {
+        EnsureAutoModConfigured();
         lock (TrainerGenerationLock)
         {
             var save = session.SaveFile;
