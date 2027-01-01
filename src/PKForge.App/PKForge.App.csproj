@@ -14,9 +14,9 @@
     <ApplicationDisplayVersion>3.3.2</ApplicationDisplayVersion>
     <!-- Fire HD 10 (2017) runs a 32-bit Android userspace (armeabi-v7a) despite its 64-bit SoC. -->
     <RuntimeIdentifiers>android-arm;android-arm64</RuntimeIdentifiers>
-    <!-- MAUI 10 supports API 21; keep API 22 devices installable. Pin D8 + Java desugaring
-         explicitly because this app must run below the API 24 template recommendation. -->
-    <SupportedOSPlatformVersion>21.0</SupportedOSPlatformVersion>
+    <!-- Fire OS 5 is API 22. Keep this tablet installable while staying above API 21;
+         D8/desugaring are explicit because current .NET 10 templates recommend API 24. -->
+    <SupportedOSPlatformVersion>22.0</SupportedOSPlatformVersion>
     <AndroidDexTool>d8</AndroidDexTool>
     <AndroidEnableDesugar>true</AndroidEnableDesugar>
     <!-- .NET 10 enables marshal methods by default; this path can hang during startup on older Android devices. -->
