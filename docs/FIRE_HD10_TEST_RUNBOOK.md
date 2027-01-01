@@ -270,3 +270,53 @@ The package is `org.pkforge.app.diag53148390026a1` (launcher label `PKForge Diag
 **One-diagnostic-at-a-time installation procedure:** before installing this APK, uninstall only the previous diagnostic package `org.pkforge.app.diag53144049077a1`. Do not uninstall `org.pkforge.app`, RetroArch, or remove/clear any app data or saves. Do not install another diagnostic alongside this one.
 
 Physical acceptance is not complete until the new APK reaches a usable Home screen and separate offline, SAF, backup/restore, performance and disposable GBA/DS save round-trip tests pass. Never test destructive operations on the only save.
+
+
+## 14. Fire HD 10 status-clock startup trace — 2027-01-01
+
+The latest physical log confirms the battery query completes successfully (83%, charging). The first incomplete clock operation was .NET `DateTime.Now`: the trace stopped after `StatusClock Format enter` and never reached `StatusClock Android Is24HourFormat enter`.
+
+The next build replaces .NET local-time access on Android with Android's localized time formatter and Java's current device date. Android `DateFormat.getTimeFormat(Context)` is documented from API 3 and respects the device locale and 12/24-hour preference, including on this API 22 tablet.
+
+Approved diagnostic package for the next physical check:
+
+- Package ID: `org.pkforge.app.diag53150204731a1`
+- Launcher: `PKForge Diagnostics 53150204731`
+- APK ZIP: https://github.com/NorthBound-PNW/PKForge/actions/runs/53150204731/artifacts/18406442272
+- Artifact ZIP SHA-256: `f40ccc6efc84645c0b378ed6b16ac248b2606c9700d93dd30e2681a3a922997e`
+- Validation: 2,688 Domain tests and 3,112 Engine tests passed; Android build had zero warnings/errors; Fire HD 10 APK verifier passed.
+
+### Replace the currently installed diagnostic — do not install alongside it
+
+The currently installed previous diagnostic is `org.pkforge.app.diag53148390026a1`. Run only:
+
+```bat
+adb uninstall org.pkforge.app.diag53148390026a1
+```
+
+Then install the APK extracted from the artifact ZIP. Do not uninstall `org.pkforge.app`, RetroArch, or clear any app data. Keep this to one diagnostic package at a time.
+
+### Capture the next trace
+
+```bat
+adb logcat -c
+adb shell am force-stop org.pkforge.app.diag53150204731a1
+adb shell monkey -p org.pkforge.app.diag53150204731a1 1
+timeout /t 20 >nul
+adb logcat -d -v time | findstr /i "PKForgeBoot DsChrome.StatusStrip BatteryGauge StatusClock AndroidRuntime FATAL EXCEPTION"
+```
+
+Expected clock progression:
+1. `StatusClock Android GetTimeFormat enter`
+2. `StatusClock Android GetTimeFormat done`
+3. `StatusClock Android Date enter`
+4. `StatusClock Android Date done`
+5. `StatusClock Android formatter Format done`
+6. `StatusClock Format done`
+7. `HomePage status strip done`
+
+If the Android formatter throws, the optional time label should show `--:--` and continue constructing HomePage. If the log stops at a new marker, preserve the exact last marker and don't install another diagnostic until it is reviewed.
+
+AmazonCMS XML and Amazon telemetry messages can appear from other system processes; filter the PKForgeBoot/StatusClock lines to identify the app's own startup boundary.
+
+Automated CI does not establish physical runtime success. After the tablet reaches usable Home, offline use, SAF, backup/restore, memory/performance and disposable GBA/DS save round-trips remain separate acceptance tests. Never run destructive edits against the only save.
