@@ -123,7 +123,10 @@ public sealed class SpriteService : ISpriteService
     // Bounded concurrency: a burst of warm() calls (opening a full box, filling a
     // living dex, a big bank deposit) must not spawn dozens of simultaneous decodes
     // and starve the thread pool - that is what made navigation stutter.
-    private static readonly SemaphoreSlim DecodeGate = new(Math.Max(2, Environment.ProcessorCount - 1));
+    // The Fire HD 10's 256 MB large heap gets one decode at a time to avoid
+    // transient bitmap spikes; higher-memory devices retain parallel decoding.
+    private static readonly SemaphoreSlim DecodeGate = new(
+        MaxCacheEntries <= 512 ? 1 : Math.Max(2, Environment.ProcessorCount - 1));
     private static readonly SemaphoreSlim NetworkGate = new(4);
 
     /// <summary>Sprite decodes still in flight (diagnostics: a box is "settled" when none are).</summary>
