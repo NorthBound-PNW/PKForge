@@ -8,3 +8,8 @@ undefined
 ### Compiler follow-up (run 53217068302)
 
 - The first complete Android compile reached the app and reported seven errors: two missing imports for AppAssetImageCache, a stale boolean assignment to the now-atomic Home update flag, a missing Editor Lab touch redraw callback, one nullable Pokepark waiter-list result, and two obsolete picker launch fields. Each corresponding source site is corrected in the follow-up commit; the next current-head build must verify the fixes rather than relying on this diagnosis.
+
+
+### Pokepark stale-load native memory release
+
+- Generation-fenced Pokepark portrait/sheet loads previously prevented stale results from entering the cache but left rejected native bitmaps for finalization. The loaders now dispose only results that were never published to the cache, while continuing to drop cached references without disposing frames a painter may still hold.

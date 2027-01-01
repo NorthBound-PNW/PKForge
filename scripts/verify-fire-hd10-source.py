@@ -241,3 +241,11 @@ if problems:
     print("\n".join(problems))
     sys.exit(1)
 print("Fire HD 10 source guard passed: image decoding, startup lifecycle, picker ownership, async art, generation-fenced caches, ARMv7 and API 22.")
+
+
+# Pokepark memory-trim generation fences must release un-published native images immediately.
+pokepark = (APP / "Services" / "PokeparkSpriteService.cs").read_text(encoding="utf-8")
+if "if (!accepted) portrait?.Dispose();" not in pokepark:
+    problems.append("PokeparkSpriteService.cs: stale portrait result is not disposed after trim")
+if "if (!accepted && sheet is not null)" not in pokepark or "animation?.Bitmap.Dispose();" not in pokepark:
+    problems.append("PokeparkSpriteService.cs: stale, unpublished animation sheet frames are not disposed after trim")

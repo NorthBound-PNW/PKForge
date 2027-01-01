@@ -4,3 +4,6 @@ undefined
 
 
 - The regression checks must compile with nullable analysis and warnings-as-errors on the Fire HD 10 Android target. In particular, confirm the Pokepark pending-list completion handles the nullable result of Dictionary.Remove(out value) and picker state no longer contains unused launch flags.
+
+
+- Trigger Android memory trim during an in-flight Pokepark sheet and portrait load. Confirm the stale result is rejected and immediately disposed, then that its completion redraws the visible page so the current cache generation can reload.

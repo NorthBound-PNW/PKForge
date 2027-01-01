@@ -471,7 +471,7 @@ public sealed class SpriteService : ISpriteService
         return false;
     }
 
-    // The icon sheet is shared by every box icon, so it is loaded once and never evicted.
+    // The icon sheet is shared by every box icon; it stays cached until low-memory trim.
     private SKBitmap? _iconSheet;
     private bool _iconSheetLoading, _iconSheetMissing;
     private int _iconSheetGeneration;

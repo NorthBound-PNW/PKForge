@@ -9,3 +9,9 @@ undefined
 ## 2027-01-01 follow-up: first Android compile diagnostics
 
 - Run 53217068302 passed Domain tests (2,695), Engine tests (3,112) and the source guard, then failed the Android compile with seven errors. Fixed the two missing AppAssetImageCache imports, changed Home setup completion to atomically set the int update flag, supplied EditorLab's touch repaint callback to its asynchronous ribbon loader, made Pokepark's waiter-list extraction nullable-safe, and removed the now-unused single/multi picker launch flags.
+
+
+## 2027-01-01 follow-up: Pokepark rejected native bitmap release
+
+- Corrected a native-memory lifetime gap: Pokepark's generation check rejected pre-trim sheet and portrait results but did not explicitly dispose their never-published bitmaps. Those rejected results are now disposed immediately. Published cache entries are still only dereferenced on trim/eviction so active painters remain safe.
+- Corrected a stale LegalizerService comment: the source-built AutoMod configuration keeps its normal pinned-project version check and does not enable AutoMod development mode.

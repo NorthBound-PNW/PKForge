@@ -343,10 +343,12 @@ public sealed class PokeparkSpriteService
             TrimDiskCache();
             _network.Release();
             List<Action> listeners = [];
+            var accepted = false;
             lock (_gate)
             {
                 if (generation == _cacheGeneration)
                 {
+                    accepted = true;
                     if (sheet is null) _retryAfter[key] = DateTime.UtcNow.AddMinutes(5);
                     else
                     {
@@ -363,6 +365,13 @@ public sealed class PokeparkSpriteService
                 // but do not repopulate the cache with pre-trim native bitmaps.
                 if (_pending.Remove(key, out var queuedListeners) && queuedListeners is not null)
                     listeners = queuedListeners;
+            }
+            if (!accepted && sheet is not null)
+            {
+                // This sheet was never published to a painter. Release its native frames now,
+                // rather than waiting for finalizers on the low-memory tablet.
+                foreach (var animation in sheet.Animations.Values)
+                    animation?.Bitmap.Dispose();
             }
             foreach (var listener in listeners)
                 try { listener(); } catch (Exception) { /* A closed view must not crash a background load. */ }
@@ -476,6 +485,7 @@ public sealed class PokeparkSpriteService
         finally
         {
             _network.Release();
+            var accepted = false;
             lock (_gate)
             {
                 if (generation == _cacheGeneration)
@@ -483,10 +493,12 @@ public sealed class PokeparkSpriteService
                     if (!_portraits.ContainsKey(id)) _portraitEviction.Enqueue(id);
                     _portraits[id] = portrait;
                     TrimPortraits();
+                    accepted = true;
                 }
                 _portraitLoads.Remove(id);
                 Settle(id, failed);
             }
+            if (!accepted) portrait?.Dispose();
         }
     }
 

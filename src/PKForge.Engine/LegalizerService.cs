@@ -258,9 +258,9 @@ public sealed partial class LegalizerService : ILegalizerService
         if (RegenerateAtOrigin(save, current, analysis, shinyKind) is { } atOrigin)
             return atOrigin;
 
-        // Repair uses AutoMod's source-built plugin just like generation does. Enable its
-        // development mode before the first direct Legalize call: the normal NuGet-version
-        // check is not meaningful when both projects are compiled from the pinned submodules.
+        // Repair uses AutoMod's source-built plugin just like generation does. Apply its
+        // pinned-project configuration before the first direct Legalize call; this keeps the
+        // normal Core-versus-plugin version check active rather than enabling development mode.
         EnsureAutoModConfigured();
 
         // The analysis's best match for a broken caught Pokémon is often an egg (eggs fit any
