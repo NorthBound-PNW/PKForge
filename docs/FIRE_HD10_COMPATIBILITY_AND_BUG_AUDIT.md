@@ -134,3 +134,23 @@ The Bag and Item Bank have optional PokéAPI requests for item icons, lore and d
 Run 53114354942 passed for revision f6bd3f32f962ca3c60c574df6233841d27831bc7: **2,688 Domain tests passed, 3,111 Engine tests passed, zero failures/skips**, and the Android Debug APK built successfully. The downloaded APK's binary manifest reports package org.pkforge.app, minSdk21 and targetSdk36. It contains 13 armeabi-v7a and 13 arm64-v8a shared libraries with matching names and correct ELF32/ARM versus ELF64/AArch64 headers. APK SHA-256: 851abc8cb5fd646dfb28b6a7da445baa44e0c7a93352604e331d79b737a983eb.
 
 The repository now includes scripts/verify-fire-hd10-apk.py and CI executes it before artifact upload. This protects the API22 minimum and 32-bit native payload from future accidental regressions. Physical Fire OS 5 install, launch and runtime compatibility remain a separate required acceptance step.
+
+
+
+## 2027-01-01 startup and .NET 10 API-floor follow-up
+
+The first physical launch of the self-contained diagnostic APK no longer aborts during Mono Fast Deployment, but it still freezes before the Home page is reported as resolved. The last available startup trace reached `resolving HomePage`; it showed the .NET runtime, MAUI builder and `App` constructor completing, with no `FATAL EXCEPTION` or ANR in the provided excerpt. That evidence points to HomePage dependency construction or page construction. It does not prove which service or UI operation is responsible.
+
+The next diagnostic build adds checkpoints around the full HomePage service graph and major constructor stages. It also brackets the diagnostic-only `getprop debug.pkforge.touch` read, which runs the first time the Home page queries the selected play style.
+
+Startup initialization was reduced without changing core editor behavior:
+- PKHeX English `GameStrings` are lazy in both `LegalizerService` and the startup-registered `LegalityAssistService.Shared`.
+- AutoMod process-wide switches are configured once immediately before the first AutoMod generation operation.
+- Optional Connectivity checks in version and Poképark sprite paths fail closed to offline behavior if the Connectivity provider itself throws.
+- Item-lore negative-cache writes ignore `UnauthorizedAccessException`, as they already ignored I/O failures.
+
+The Android project now explicitly pins D8 and Java desugaring. This is important context, not proof of API 22 runtime compatibility: Microsoft's .NET 10 guidance says API 21 remains supported but recommends API 24 to avoid runtime issues involving Java default interface methods. KFSUWI is API 22, so it remains below the recommended minimum. The build's minSdk and desugaring settings make the package installable; only a physical launch and workflow test can establish whether the dependency stack actually runs on Fire OS 5.
+
+The earlier ART message about a previously-failed `JobIntentService$JobServiceEngineImpl` class remains unexplained. The captured excerpt lacks its original `Caused by` failure and does not establish that it caused the HomePage stall. Do not treat it as the root cause without the next trace.
+
+**Status:** source diagnostics and startup-load reductions committed; latest CI validation pending. No replacement APK is approved for physical testing until the current-head Domain tests, Engine tests, Android package build and APK verifier all pass. Physical launch, offline behavior, SAF, memory, backup/restore and real-save round-trip remain unverified.
