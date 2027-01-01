@@ -25,7 +25,7 @@ public sealed class PokeparkWildsStore(PokeparkCareStore care)
         var hearts = residentId is null ? 0 : care.Load().FirstOrDefault(c => c.Id == residentId)?.Hearts() ?? 0;
         var personality = ParkLife.PersonalityFor(residentId ?? key);
         return new ParkWildFriend(key, name, species, form, shiny, HabitatCatalog.TypesFor(species, form).ToArray(), personality, trainer, game,
-            DateTimeOffset.Now, hearts);
+            global::PKForge.App.Services.DeviceTime.LocalDateTimeOffset, hearts);
     }
 
     public void Remember(ParkWildFriend friend) => Preferences.Default.Set(Key, JsonSerializer.Serialize(ParkWilds.Remember(Load(), friend)));
