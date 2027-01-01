@@ -162,11 +162,14 @@ public sealed class StatusClock : Label
 
     public StatusClock()
     {
-        FontFamily = DsChrome.PixelFont;
+        App.Trace("StatusClock ctor enter");
+        FontFamily = DsChrome.PixelFont);
         FontSize = UiTokens.TextBody;
         TextColor = UiTokens.Ink0;
         VerticalTextAlignment = TextAlignment.Center;
+        App.Trace("StatusClock initial Refresh enter");
         Refresh();
+        App.Trace("StatusClock initial Refresh done");
         Loaded += (_, _) =>
         {
             _shown = true;
@@ -183,7 +186,9 @@ public sealed class StatusClock : Label
 
     private void Refresh()
     {
+        App.Trace("StatusClock Format enter");
         var text = Format(DateTime.Now);
+        App.Trace("StatusClock Format done");
         if (Text != text) Text = text;
     }
 
@@ -194,8 +199,17 @@ public sealed class StatusClock : Label
     private static bool TwentyFourHours()
     {
 #if ANDROID
-        try { return Android.Text.Format.DateFormat.Is24HourFormat(Android.App.Application.Context); }
-        catch (Java.Lang.Exception) { }
+        try
+        {
+            App.Trace("StatusClock Android Is24HourFormat enter");
+            var value = Android.Text.Format.DateFormat.Is24HourFormat(Android.App.Application.Context);
+            App.Trace($"StatusClock Android Is24HourFormat done: {value}");
+            return value;
+        }
+        catch (Java.Lang.Exception error)
+        {
+            App.Trace($"StatusClock Android Is24HourFormat failed: {error.GetType().Name}");
+        }
 #endif
         return !System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern.Contains('t');
     }
@@ -245,11 +259,14 @@ public sealed class BatteryGauge : SKCanvasView
 
     public BatteryGauge()
     {
+        App.Trace("BatteryGauge ctor enter");
         WidthRequest = 26;
         HeightRequest = 13;
         InputTransparent = true;
         PaintSurface += PaintGuard.Wrap("BatteryGauge", (_, a) => Paint(a.Surface.Canvas, a.Info));
+        App.Trace("BatteryGauge initial Refresh enter");
         Refresh();
+        App.Trace("BatteryGauge initial Refresh done");
         Loaded += (_, _) =>
         {
             _shown = true;
@@ -265,7 +282,9 @@ public sealed class BatteryGauge : SKCanvasView
 
     private void Refresh()
     {
+        App.Trace("BatteryGauge Read enter");
         var (level, charging) = Read();
+        App.Trace($"BatteryGauge Read done: level={level:F2}, charging={charging}");
         var low = level <= 0.15 && !charging;
         if (Math.Abs(level - _level) < 0.005 && low == _low) return;
         (_level, _low) = (level, low);
@@ -307,14 +326,20 @@ public sealed class BatteryGauge : SKCanvasView
         try
         {
             // The system's last battery broadcast: no receiver, no permission.
+            App.Trace("BatteryGauge.RegisterReceiver enter");
             using var filter = new Android.Content.IntentFilter(Android.Content.Intent.ActionBatteryChanged);
             using var state = Android.App.Application.Context.RegisterReceiver(null, filter);
+            App.Trace($"BatteryGauge.RegisterReceiver done: state={(state is null ? "null" : "available")}");
             var level = state?.GetIntExtra(Android.OS.BatteryManager.ExtraLevel, -1) ?? -1;
             var scale = state?.GetIntExtra(Android.OS.BatteryManager.ExtraScale, -1) ?? -1;
             var plugged = state?.GetIntExtra(Android.OS.BatteryManager.ExtraPlugged, 0) ?? 0;
+            App.Trace($"BatteryGauge battery values: level={level}, scale={scale}, plugged={plugged}");
             if (level >= 0 && scale > 0) return (Math.Clamp(level / (double)scale, 0, 1), plugged != 0);
         }
-        catch (Java.Lang.Exception) { }
+        catch (Java.Lang.Exception error)
+        {
+            App.Trace($"BatteryGauge Android read failed: {error.GetType().Name}");
+        }
 #endif
         return (1, false);
     }
@@ -350,25 +375,41 @@ public static class DsChrome
     }
 
     /// <summary>The Home strip: its title on the left, the time and the battery on the right.</summary>
-    public static View StatusStripWithClock(string left) => StatusStrip(left, clock: true);
+    public static View StatusStripWithClock(string left)
+    {
+        App.Trace("DsChrome.StatusStripWithClock enter");
+        var result = StatusStrip(left, clock: true);
+        App.Trace("DsChrome.StatusStripWithClock done");
+        return result;
+    }
 
     private static View StatusStrip(string left, bool clock, params string[] flags)
     {
+        App.Trace("DsChrome.StatusStrip row enter");
         var row = new HorizontalStackLayout { Spacing = 15, VerticalOptions = LayoutOptions.Center };
         row.Children.Add(new Label { Text = left, FontFamily = PixelFont, FontSize = 14, TextColor = UiTokens.Ink0, VerticalTextAlignment = TextAlignment.Center });
+        App.Trace("DsChrome.StatusStrip label done");
         foreach (var f in flags)
         {
             row.Children.Add(new BoxView { WidthRequest = 6, HeightRequest = 6, CornerRadius = 1, Color = UiTokens.InkSoft, VerticalOptions = LayoutOptions.Center });
             row.Children.Add(new Label { Text = f, FontFamily = PixelFont, FontSize = UiTokens.TextBody, TextColor = UiTokens.InkSoft, VerticalTextAlignment = TextAlignment.Center });
         }
 
+        App.Trace("DsChrome.StatusStrip BatteryGauge enter");
         View batt = new BatteryGauge { HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.Center };
+        App.Trace("DsChrome.StatusStrip BatteryGauge done");
         if (clock)
+        {
+            App.Trace("DsChrome.StatusStrip StatusClock enter");
+            var statusClock = new StatusClock();
+            App.Trace("DsChrome.StatusStrip StatusClock done");
             batt = new HorizontalStackLayout
             {
                 Spacing = 12, HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.Center,
-                Children = { new StatusClock(), batt },
+                Children = { statusClock, batt },
             };
+        }
+        App.Trace("DsChrome.StatusStrip right side built");
         var grid = new Grid
         {
             BackgroundColor = UiTokens.Paper, Padding = new Thickness(12, 4),
@@ -376,6 +417,7 @@ public static class DsChrome
             Children = { row, batt },
         };
         Grid.SetColumn(batt, 1);
+        App.Trace("DsChrome.StatusStrip grid done");
         return grid;
     }
 
