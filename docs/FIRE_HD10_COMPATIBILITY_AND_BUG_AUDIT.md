@@ -288,3 +288,7 @@ The Fire HD 10 (2017) has 2 GB physical RAM and a small default application heap
 - The project remains installable on API 22 (min API 21), with D8 and Java desugaring enabled. This is a deliberate compatibility exception: current .NET 10 MAUI templates recommend API 24 because desugaring/default-interface-method runtime crashes can occur below it. The project cannot raise min API to 24 while supporting this tablet. A successful CI build does not eliminate that residual physical-runtime risk.
 
 These settings improve the expected memory and startup compatibility envelope; they do not establish physical acceptance. Continue to verify startup, screen responsiveness, memory pressure while browsing large boxes, app/background return, SAF read/write and disposable-save round-trips on KFSUWI.
+
+### Android widget and step-service local-time cleanup
+
+The same API 22 local-time concern also applied to Android launcher callbacks, which can run while the app is cold or being backgrounded. Home-screen widget date counts now use `DeviceTime.LocalDateTime` for the tablet's actual local calendar; partner mood, egg rendering, park snapshots and the live-park widget use the same Android calendar source. Step-service and widget freshness timestamps are now UTC instants. This avoids reintroducing `.NET DateTime.Now` / `DateTimeOffset.Now` into these Android lifecycle paths.
