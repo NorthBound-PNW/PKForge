@@ -48,14 +48,14 @@ Read the package ID from the APK first; it changes with each Actions run.
 
 PowerShell:
 
-\`\`\`powershell
+```powershell
 $package = ((aapt dump badging .\PKForge.apk | Select-String "^package: name='([^']+)'").Matches.Groups[1].Value)
 $package
-\`\`\`
+```
 
 Install and launch that exact package:
 
-\`\`\`powershell
+```powershell
 adb install -r .\PKForge.apk
 adb logcat -c
 adb shell am force-stop $package
@@ -63,11 +63,11 @@ adb shell monkey -p $package 1
 Start-Sleep -Seconds 15
 adb logcat -d -v time | Select-String -Pattern "PKForgeBoot|PKForge|AndroidRuntime|FATAL EXCEPTION|Caused by:|NoClassDefFoundError|JobIntentService"
 adb shell dumpsys meminfo $package
-\`\`\`
+```
 
 Command Prompt (CMD), which also keeps the output compact enough to paste into chat:
 
-\`\`\`bat
+```bat
 for /f "tokens=2 delims='" %P in ('aapt dump badging .\PKForge.apk ^| findstr /b "package:"') do set PKFORGE_PACKAGE=%P
 echo %PKFORGE_PACKAGE%
 adb install -r .\PKForge.apk
@@ -77,9 +77,9 @@ adb shell monkey -p %PKFORGE_PACKAGE% 1
 timeout /t 15 >nul
 adb logcat -d -v time | findstr /i /c:"PKForgeBoot" /c:"PKForge" /c:"AndroidRuntime" /c:"FATAL EXCEPTION" /c:"Caused by:" /c:"NoClassDefFoundError" /c:"JobIntentService"
 adb shell dumpsys meminfo %PKFORGE_PACKAGE%
-\`\`\`
+```
 
-The current diagnostic build emits ordered markers for each startup dependency (\`startup resolve ... enter/done\`), then for HomePage construction and the diagnostic touch-mode property read. The last marker identifies the stage that did not return. Do not use an old APK's log as evidence for a newer source revision.
+The current diagnostic build emits ordered markers for each startup dependency (`startup resolve ... enter/done`), then for HomePage construction and the diagnostic touch-mode property read. The last marker identifies the stage that did not return. Do not use an old APK's log as evidence for a newer source revision.
 
 Acceptance:
 - install succeeds without ABI incompatibility.
