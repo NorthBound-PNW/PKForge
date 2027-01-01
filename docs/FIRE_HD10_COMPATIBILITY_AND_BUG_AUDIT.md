@@ -230,3 +230,25 @@ Revision `1ce0299689dec9344c498154644ece3ac5b9c698`, Actions run [53148390026](h
 - Artifact ID **18405761663**; ZIP SHA-256 `5ec0b8c5b43ae0e9c000fd0e0daa7e98939f5ccd4b221002688c4c964bf6320f`.
 
 **This establishes automated package compatibility checks, not physical runtime acceptance.** The tablet has not yet confirmed that the new diagnostic passes the status strip or reaches usable Home. Offline operation, SAF, backup/restore, memory/performance and disposable save round-trips remain unverified. Keep PR #1 draft/unmerged.
+
+
+## 2027-01-01 Status clock: avoid .NET local-time initialization on API 22
+
+The tablet passed the battery indicator, with the status strip receiving a valid Android battery broadcast (83%, charging). The next trace stopped after `StatusClock Format enter` and before `StatusClock Format done` or the Android `Is24HourFormat` call. In the source, the first operation at that point was `DateTime.Now`.
+
+Android now formats the optional status clock through its own API:
+- `Android.Text.Format.DateFormat.GetTimeFormat(Application.Context)` supplies the device-locale formatter and respects the selected 12/24-hour clock setting. This API has existed since Android API 3, so it is available on API 22.
+- `Java.Util.Date()` supplies the current device wall-clock time to that formatter.
+- If the native formatter fails, the clock shows `--:--`; the exception is traced and must not prevent HomePage construction.
+- Non-Android platforms keep the existing .NET time-formatting path.
+
+This bypasses the .NET local-time/time-zone initialization operation at the point where the physical trace stops. Android reference: https://developer.android.com/reference/android/text/format/DateFormat#getTimeFormat(android.content.Context).
+
+Revision `e44078bea15e92a7ff81848e3f55aceb026dc0a4`, Actions run [53150204731](https://github.com/NorthBound-PNW/PKForge/actions/runs/53150204731), passed:
+- Domain: **2,688 passed; 0 failed; 0 skipped**.
+- Engine: **3,112 passed; 0 failed; 0 skipped**.
+- Android Debug build: **0 warnings, 0 errors**.
+- Fire HD 10 APK verifier: **passed**, package `org.pkforge.app.diag53150204731a1`, minSdk 21 / targetSdk 36, ARM native payload and managed assembly-store validation passed.
+- Artifact ID **18406442272**, ZIP SHA-256 `f40ccc6efc84645c0b378ed6b16ac248b2606c9700d93dd30e2681a3a922997e`.
+
+**The device has not yet confirmed this formatter works on KFSUWI/API 22.** The next physical log must show the Android formatter and date markers and progress beyond `HomePage status strip enter`. The AmazonCMS XML/telemetry errors seen in the supplied excerpt are from system/vendor processes, not the PKForge process, and were not at the final PKForge startup boundary. Offline operation, SAF, backup/restore, performance and disposable-save round-trips remain unverified. PR #1 remains draft and unmerged.
