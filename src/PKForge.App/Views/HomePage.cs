@@ -102,8 +102,11 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
             Spacing = 12,
             VerticalOptions = LayoutOptions.Center,
         };
-        App.Trace($"HomePage shelf bind enter: groups={_viewModel.Groups.Count}, touch={TouchMode.On}");
-        if (!TouchMode.On) BindableLayout.SetItemsSource(_shelfItems, _viewModel.Groups);
+        App.Trace("HomePage touch-mode read enter");
+        var touchMode = TouchMode.On;
+        App.Trace($"HomePage touch-mode read done: touch={touchMode}");
+        App.Trace($"HomePage shelf bind enter: groups={_viewModel.Groups.Count}, touch={touchMode}");
+        if (!touchMode) BindableLayout.SetItemsSource(_shelfItems, _viewModel.Groups);
         App.Trace("HomePage shelf bind done");
         BindableLayout.SetItemTemplate(_shelfItems, new DataTemplate(BuildCartridgeTile));
         _shelf = new ScrollView
