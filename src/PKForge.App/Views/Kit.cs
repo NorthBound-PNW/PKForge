@@ -210,6 +210,9 @@ public static class Kit
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SKImage> KeyImages = new(StringComparer.Ordinal);
+    private static readonly bool UseVectorKeyArtFallback =
+        OperatingSystem.IsAndroid() && !OperatingSystem.IsAndroidVersionAtLeast(23);
+    private static int _vectorKeyFallbackLogged;
 
     /// <summary>A pad key's art in a canvas, tinted like the footer keys, for keys shown in a painted panel.</summary>
     internal static void PaintKey(SKCanvas c, string glyph, SKRect dest, SKColor? color = null)
@@ -255,9 +258,10 @@ public static class Kit
         // Android 5.x (API 21–22) can stall indefinitely inside SkiaSharp's PNG decoder,
         // even with valid image bytes in managed memory. Key art is decorative; use the
         // existing glyph UI and vector-painted key fallback on these API levels.
-        if (OperatingSystem.IsAndroid() && !OperatingSystem.IsAndroidVersionAtLeast(23))
+        if (UseVectorKeyArtFallback)
         {
-            App.Trace($"Kit.KeyImage {name}: Skia PNG decode disabled on Android API below 23; using glyph fallback");
+            if (System.Threading.Interlocked.Exchange(ref _vectorKeyFallbackLogged, 1) == 0)
+                App.Trace("Kit.KeyImage: Skia PNG decoding disabled on Android API below 23; using glyph fallback");
             return null;
         }
 
