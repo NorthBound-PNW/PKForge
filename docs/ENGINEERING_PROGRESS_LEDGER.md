@@ -283,3 +283,17 @@ For each work session append/update:
 - Refined `scripts/verify-fire-hd10-apk.py` to accept either complete per-ABI assembly-store DSOs or a required set of embedded PKForge/PKHeX DLLs under `assemblies/`; the individual DLL alternative must be ZIP-stored. It now reports the found assembly payload when neither valid layout is present.
 - Updated the Fire HD 10 runbook's packaging acceptance criteria.
 - Validation status: fixed-unverified; new CI run required. Do not install until the verifier passes and the diagnostic APK is uploaded.
+
+
+## 2027-01-01 verified diagnostic APK packaging — run 53120072410
+
+- Validated revision: `c26d4474100660a9b9dce5480eaf62854fc32538`.
+- GitHub Actions run [53120072410](https://github.com/NorthBound-PNW/PKForge/actions/runs/53120072410) completed successfully. Domain tests: **2,688 passed, 0 failed, 0 skipped**. Engine tests: **3,111 passed, 0 failed, 0 skipped**. Android Debug APK build: **succeeded**.
+- APK verifier output from the exact built APK:
+  - Package: `org.pkforge.app.debug`.
+  - `minSdk=21`, `targetSdk=36`.
+  - Managed payload: **per-ABI assembly-store DSOs** (not a Fast Deployment override-only APK).
+  - Native payload: **13 shared libraries per ABI** for armeabi-v7a / arm64-v8a; all ABI entries stored uncompressed.
+- Artifact: `pkforge-apk`, ID **18393544293**, Actions download ZIP SHA-256 `2d23a7e4be0955532c1306374c31139b7e7149d59cd14ed5690303e352dbb933`; expires 2027-01-04 09:40:43 UTC. It is a diagnostic build with a separate app ID, intended to install alongside `org.pkforge.app`.
+- This supersedes the earlier fixed-unverified packaging notes above. **Automated packaging gate is now verified. Physical startup/runtime is still unverified** until the user installs and launches `PKForge Diagnostics` on KFSUWI / Fire OS 5.7.1.0. Do not uninstall the original app, change RetroArch settings, or modify the user's only game save for this test.
+- Next exact test: install the artifact, launch `org.pkforge.app.debug`, and verify it stays open. If startup fails, capture a fresh logcat under the diagnostic package ID. Only after launch succeeds proceed to offline, SAF, local backup/restore and disposable RetroArch save round-trip acceptance.
