@@ -417,3 +417,28 @@ Final validated revision: `1ce0299689dec9344c498154644ece3ac5b9c698`. GitHub Act
 - Diagnostic launcher label: `PKForge Diagnostics 53148390026`.
 
 **Physical acceptance remains pending.** The next one-at-a-time tablet replacement should install this package only after uninstalling the prior diagnostic package `org.pkforge.app.diag53144049077a1`. The next log should include `DsChrome.StatusStrip`, `BatteryGauge`, and `StatusClock` markers to identify the exact status-strip operation. Keep original `org.pkforge.app`, RetroArch and all saves untouched. After startup reaches Home, offline operation, SAF, backup/restore, memory/performance and disposable GBA/DS save round-trips remain separate acceptance gates. PR #1 remains draft and unmerged.
+
+
+## 2027-01-01 Fire HD 10 status-clock startup stall — native Android formatter
+
+The tablet's newest trace from `org.pkforge.app.diag53148390026a1` confirms:
+- Battery access succeeds: `RegisterReceiver done: state=available`, 83%, charging.
+- Status-strip row and left label construction succeed.
+- The stall occurs after `StatusClock Format enter`, without `StatusClock Format done`.
+- The trace never reaches `StatusClock Android Is24HourFormat enter`, placing the block before the Android 12/24-hour preference lookup. The source line at that boundary was `DateTime.Now`.
+
+The Android code now avoids .NET local-time initialization in the HomePage constructor. On Android, `StatusClock.Refresh` uses:
+- `Android.Text.Format.DateFormat.GetTimeFormat(Application.Context)`, which formats according to device locale and the user's 12/24-hour preference (Android API 3+);
+- `Java.Util.Date()` for the current device wall-clock time.
+
+The native formatter is disposed after each refresh. If Android formatting throws, the optional decorative clock shows `--:--` and HomePage construction continues. Non-Android platforms retain the existing .NET `DateTime.Now` formatter. This avoids the local-time/time-zone initialization path associated with the old startup marker and follows Android's native localized time-format API. See Android API docs: https://developer.android.com/reference/android/text/format/DateFormat#getTimeFormat(android.content.Context).
+
+Implementation commit: `e44078bea15e92a7ff81848e3f55aceb026dc0a4`. GitHub Actions run [53150204731](https://github.com/NorthBound-PNW/PKForge/actions/runs/53150204731) completed successfully:
+- Domain tests: **2,688 passed, 0 failed, 0 skipped**.
+- Engine tests: **3,112 passed, 0 failed, 0 skipped**.
+- Android Debug APK: **succeeded, 0 warnings, 0 errors**.
+- Fire HD 10 APK verifier: **passed**, package `org.pkforge.app.diag53150204731a1`, minSdk 21, targetSdk 36; per-ABI assembly-store DSOs and native payload checks passed, including 13 shared native libraries per ABI and uncompressed ABI entries.
+- Artifact `pkforge-apk`: ID **18406442272**, ZIP size **168,230,319 bytes**, SHA-256 `f40ccc6efc84645c0b378ed6b16ac248b2606c9700d93dd30e2681a3a922997e`; expires **2027-01-04 14:20:10 UTC**.
+- Diagnostic launcher label: `PKForge Diagnostics 53150204731`.
+
+**Physical acceptance is pending.** The next tablet replacement is one-at-a-time: uninstall only the previous diagnostic package `org.pkforge.app.diag53148390026a1`, then install `org.pkforge.app.diag53150204731a1`. Keep original `org.pkforge.app`, RetroArch and every save untouched. The next trace should show `StatusClock Android GetTimeFormat enter/done`, `StatusClock Android Date enter/done`, `StatusClock Android formatter Format done`, and later `HomePage status strip done`. Continue to separate physical acceptance of offline use, SAF, backup/restore, memory/performance and disposable GBA/DS save round-trips. PR #1 remains draft and unmerged.
