@@ -217,7 +217,7 @@ On KFSUWI / Fire OS 5.7.1.0 / Android API 22, the tablet previously stalled in b
 
 The current source routes Android app and Chrome image decoding through the audited `PKForge.App.AppBitmapDecoder` boundary. On Android it uses platform `BitmapFactory`, samples images above the configured pixel ceiling before allocation, reads Android pixels with `Bitmap.getPixels`, and copies the un-premultiplied ARGB values into a Skia BGRA/un-premultiplied bitmap. CI rejects direct calls to `SKBitmap.Decode`, `SKImage.FromEncodedData`, and `SKCodec.Create` outside the helper. The earlier key-art-only fallback notes below are historical; sprites, wallpapers, item/gift art, eggs, Poképark images, previews and widget images are now routed through the central path.
 
-Home startup also follows a strict first-frame rule:
+Home startup also follows a strict first-frame rule. On Android it registers `ViewTreeObserver.OnDrawListener` on the activity decor view; after `OnDraw`, it posts the callback to the UI queue (it does not attempt to mutate the observer from inside `OnDraw`). The Android API supports this listener from API 16, so it exists on API 22. `Task.Yield` is retained only as a second scheduling yield, not as the first-frame detector.
 - Initial save scanning and optional Poképark warm-up begin after the first Home frame.
 - Optional folder/achievement services and sprite-add-on discovery are started after the first frame.
 - Secondary-display service resolution and the native `DisplayManager` availability probe run after the first frame.

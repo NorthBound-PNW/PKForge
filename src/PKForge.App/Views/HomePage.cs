@@ -592,9 +592,65 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
         }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
     }
 
-    /// <summary>Run optional native/UI work only after the page has yielded its first frame.</summary>
-    private void QueueAfterFirstFrame(string name, Action action) =>
+    private readonly List<FirstDrawListener> _firstDrawListeners = [];
+
+    /// <summary>
+    /// Android's OnAppearing and a dispatcher yield can both happen before the first view draw.
+    /// Watch the actual decor-view draw pass, then post work after that draw returns to the UI queue.
+    /// The view-tree callback itself cannot be modified from inside OnDraw on Android.
+    /// </summary>
+    private void QueueAfterFirstFrame(string name, Action action)
+    {
+#if ANDROID
+        var decor = Platform.CurrentActivity?.Window?.DecorView;
+        if (decor is not null)
+        {
+            var observer = decor.ViewTreeObserver;
+            if (observer.IsAlive)
+            {
+                FirstDrawListener? listener = null;
+                listener = new FirstDrawListener(decor, () =>
+                {
+                    if (listener is not null) _firstDrawListeners.Remove(listener);
+                    App.Trace($"HomePage first draw observed before {name}");
+                    _ = RunAfterFirstFrameAsync(name, action);
+                });
+                _firstDrawListeners.Add(listener);
+                try
+                {
+                    observer.AddOnDrawListener(listener);
+                    return;
+                }
+                catch (Java.Lang.IllegalStateException error)
+                {
+                    _firstDrawListeners.Remove(listener);
+                    AppLog.Warn("startup", $"Could not register first-draw callback for {name}: {error.Message}");
+                }
+            }
+        }
+#endif
+        // Non-Android targets and unattached-window fallback retain a safe deferred path.
         Dispatcher.Dispatch(() => _ = RunAfterFirstFrameAsync(name, action));
+    }
+
+    private sealed class FirstDrawListener(Android.Views.View view, Action afterDraw)
+        : Java.Lang.Object, Android.Views.ViewTreeObserver.IOnDrawListener
+    {
+        private int _fired;
+
+        public void OnDraw()
+        {
+            if (Interlocked.Exchange(ref _fired, 1) != 0) return;
+            // Android forbids adding/removing draw listeners from inside this callback.
+            // View.Post executes after the drawing traversal has returned.
+            view.Post(() =>
+            {
+                var observer = view.ViewTreeObserver;
+                if (observer.IsAlive) observer.RemoveOnDrawListener(this);
+                afterDraw();
+            });
+        }
+    }
 
     private async Task RunAfterFirstFrameAsync(string name, Action action)
     {

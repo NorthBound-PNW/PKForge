@@ -4,55 +4,104 @@ using PKForge.Domain;
 
 namespace PKForge.App;
 
-/// <summary>SAF folder picker: ACTION_OPEN_DOCUMENT_TREE with a persisted read/write grant.</summary>
+/// <summary>SAF folder picker with cancellation-safe ownership of Android's native activity result.</summary>
 public sealed class AndroidFolderPicker : Java.Lang.Object, IFolderPicker
 {
     private const int RequestCode = 4108;
+    private readonly object _gate = new();
     private TaskCompletionSource<PickedFolder?>? _pending;
     private CancellationTokenRegistration _cancellationRegistration;
+    private bool _launched;
 
     public ValueTask<PickedFolder?> PickFolderAsync(CancellationToken cancellationToken = default)
     {
-        if (_pending is not null)
-            throw new InvalidOperationException("A folder picker is already open.");
+        if (cancellationToken.IsCancellationRequested)
+            return new ValueTask<PickedFolder?>(Task.FromCanceled<PickedFolder?>(cancellationToken));
 
-        var activity = Platform.CurrentActivity ?? throw new InvalidOperationException("PKForge has to be on screen to pick a folder.");
+        var activity = Platform.CurrentActivity
+            ?? throw new InvalidOperationException("PKForge has to be on screen to pick a folder.");
         var pending = new TaskCompletionSource<PickedFolder?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _pending = pending;
-        _cancellationRegistration = cancellationToken.Register(() =>
+        lock (_gate)
         {
-            if (ReferenceEquals(_pending, pending)) _pending = null;
-            pending.TrySetCanceled(cancellationToken);
-        });
-        // CancellationToken.Register invokes its callback synchronously for an already-canceled token.
-        // Do not launch a native picker, or read the cleared shared field, in that case.
-        if (pending.Task.IsCanceled)
-        {
-            _cancellationRegistration.Dispose();
-            return new ValueTask<PickedFolder?>(pending.Task);
+            if (_pending is not null)
+                throw new InvalidOperationException("A folder picker is already open.");
+            _pending = pending;
+            _launched = false;
         }
+
+        // Register outside the lock: Register calls back synchronously if cancellation already won.
+        var registration = cancellationToken.Register(() => Cancel(pending, cancellationToken));
+        lock (_gate)
+        {
+            if (ReferenceEquals(_pending, pending)) _cancellationRegistration = registration;
+            else registration.Dispose();
+        }
+
+        // If cancellation ran before native launch, the slot is free and no activity is opened.
+        lock (_gate)
+        {
+            if (!ReferenceEquals(_pending, pending) || pending.Task.IsCompleted)
+                return new ValueTask<PickedFolder?>(pending.Task);
+            _launched = true;
+        }
+
         var intent = new Intent(Intent.ActionOpenDocumentTree);
         intent.AddFlags(ActivityFlags.GrantReadUriPermission | ActivityFlags.GrantWriteUriPermission | ActivityFlags.GrantPersistableUriPermission);
         try { activity.StartActivityForResult(intent, RequestCode); }
-        catch (Exception error)
-        {
-            // Nothing will answer: left waiting, it would refuse every later pick.
-            if (ReferenceEquals(_pending, pending)) _pending = null;
-            _cancellationRegistration.Dispose();
-            if (error is ActivityNotFoundException or Java.Lang.SecurityException) throw new NoPickerException(error);
-            throw;
-        }
+        catch (Exception error) { FailLaunch(pending, error); }
         return new ValueTask<PickedFolder?>(pending.Task);
+    }
+
+    private void Cancel(TaskCompletionSource<PickedFolder?> pending, CancellationToken token)
+    {
+        lock (_gate)
+        {
+            if (!ReferenceEquals(_pending, pending)) return;
+            _cancellationRegistration = default;
+            // Once Android owns the picker activity, keep the slot reserved until its result is
+            // consumed. Otherwise a late result could be mistaken for a second picker request.
+            if (!_launched) _pending = null;
+        }
+        pending.TrySetCanceled(token);
+    }
+
+    private void FailLaunch(TaskCompletionSource<PickedFolder?> pending, Exception error)
+    {
+        CancellationTokenRegistration registration = default;
+        lock (_gate)
+        {
+            if (ReferenceEquals(_pending, pending))
+            {
+                _pending = null;
+                _launched = false;
+                registration = _cancellationRegistration;
+                _cancellationRegistration = default;
+            }
+        }
+        registration.Dispose();
+        pending.TrySetException(error is ActivityNotFoundException or Java.Lang.SecurityException
+            ? new NoPickerException(error) : error);
     }
 
     public bool HandleActivityResult(int requestCode, Result resultCode, Intent? data)
     {
-        if (requestCode != RequestCode || _pending is null)
-            return false;
+        TaskCompletionSource<PickedFolder?>? pending;
+        CancellationTokenRegistration registration;
+        lock (_gate)
+        {
+            if (requestCode != RequestCode || _pending is null || !_launched) return false;
+            pending = _pending;
+            _pending = null;
+            _launched = false;
+            registration = _cancellationRegistration;
+            _cancellationRegistration = default;
+        }
+        registration.Dispose();
 
-        var pending = _pending;
-        _pending = null;
-        _cancellationRegistration.Dispose();
+        // Even after cancellation, consume the OS result and release our slot, but do not keep
+        // a grant that the caller no longer needs.
+        if (pending.Task.IsCanceled) return true;
+
         if (resultCode != Result.Ok || data?.Data is not { } uri)
         {
             pending.TrySetResult(null);
@@ -62,7 +111,8 @@ public sealed class AndroidFolderPicker : Java.Lang.Object, IFolderPicker
         try
         {
             AndroidSafFileAccess.PersistPermission(uri, data);
-            var treeId = uri.ToString() ?? throw new InvalidOperationException("Android didn't give PKForge this folder. Choose it again.");
+            var treeId = uri.ToString()
+                ?? throw new InvalidOperationException("Android didn't give PKForge this folder. Choose it again.");
             pending.TrySetResult(new PickedFolder(treeId, PickedFolder.NameOf(uri.LastPathSegment)));
         }
         catch (Exception error)

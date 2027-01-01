@@ -174,6 +174,10 @@ public sealed class AndroidDocumentPicker : Java.Lang.Object, IDocumentPicker
         }
         registration.Dispose();
 
+        // Cancellation after launch completes the caller's task but retains the native
+        // request slot until this result arrives. Do not persist access for a canceled request.
+        if (pending.Task.IsCanceled) return true;
+
         var documents = new List<PickedDocument>();
         if (resultCode == Result.Ok && data is not null)
         {
@@ -218,6 +222,9 @@ public sealed class AndroidDocumentPicker : Java.Lang.Object, IDocumentPicker
             _cancellationRegistration = default;
         }
         registration.Dispose();
+
+        // A canceled picker result is consumed only to release the native request slot.
+        if (pending.Task.IsCanceled) return true;
 
         if (resultCode != Result.Ok || data?.Data is not { } uri)
         {
