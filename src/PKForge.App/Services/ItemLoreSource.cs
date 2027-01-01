@@ -84,7 +84,7 @@ public static class ItemLoreSource
 
     private static async Task WriteMissAsync(string path)
     {
-        try { await File.WriteAllTextAsync(path, "").ConfigureAwait(false); }
+        try { await File.WriteAllTextAsync(path, "not-found").ConfigureAwait(false); }
         catch (IOException) { }
     }
 
@@ -93,6 +93,11 @@ public static class ItemLoreSource
         try
         {
             if (!File.Exists(path)) return false;
+            if (File.ReadAllText(path) != "not-found")
+            {
+                File.Delete(path); // Older versions marked transient offline failures as permanent misses.
+                return false;
+            }
             if (DateTime.UtcNow - File.GetLastWriteTimeUtc(path) < MissTtl) return true;
             File.Delete(path);
         }
