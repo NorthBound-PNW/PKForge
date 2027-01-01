@@ -23,7 +23,11 @@ public static class ItemLoreSource
         var directory = Path.Combine(FileSystem.AppDataDirectory, "items", "lore");
         var cache = Path.Combine(directory, slug + ".json");
         var miss = cache + ".miss";
-        if (File.Exists(cache)) return ItemLores.Parse(await File.ReadAllTextAsync(cache).ConfigureAwait(false));
+        if (File.Exists(cache))
+        {
+            try { return ItemLores.Parse(await File.ReadAllTextAsync(cache).ConfigureAwait(false)); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+        }
         if (IsFreshMiss(miss) || Environment.TickCount64 < Interlocked.Read(ref _retryAfter)) return null;
         if (!HasInternet())
         {
@@ -34,7 +38,11 @@ public static class ItemLoreSource
         await Gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (File.Exists(cache)) return ItemLores.Parse(await File.ReadAllTextAsync(cache).ConfigureAwait(false));
+            if (File.Exists(cache))
+            {
+                try { return ItemLores.Parse(await File.ReadAllTextAsync(cache).ConfigureAwait(false)); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+            }
             if (IsFreshMiss(miss)) return null;
             if (!HasInternet())
             {
@@ -42,9 +50,9 @@ public static class ItemLoreSource
                 return null;
             }
 
-            Directory.CreateDirectory(directory);
             try
             {
+                Directory.CreateDirectory(directory);
                 var json = await Http.GetStringAsync($"https://pokeapi.co/api/v2/item/{slug}").ConfigureAwait(false);
                 var lore = ItemLores.Parse(json);
                 if (lore is null)
@@ -60,7 +68,7 @@ public static class ItemLoreSource
                 await WriteMissAsync(miss).ConfigureAwait(false);
                 return null;
             }
-            catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException or InvalidDataException)
+            catch (Exception error) when (error is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or InvalidDataException)
             {
                 // A transient network/cache failure is not a permanent "unknown item" result.
                 DeferRetry();
