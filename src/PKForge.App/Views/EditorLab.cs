@@ -746,7 +746,7 @@ internal static partial class EditorLab
         {
             if (Arts.TryGetValue(path, out var known)) return known;
             SKBitmap? loaded = null;
-            try { loaded = SKBitmap.Decode(path); } catch (Exception) { loaded = null; }
+            try { loaded = AppBitmapDecoder.Decode(path); } catch (Exception) { loaded = null; }
             return Arts[path] = loaded;
         }
     }

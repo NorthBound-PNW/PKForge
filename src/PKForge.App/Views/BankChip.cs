@@ -1256,7 +1256,7 @@ internal static class ChipItems
             (SKImage, SKRectI)? made = null;
             try
             {
-                if ((await ItemArt.GetAsync(item).ConfigureAwait(false) ?? (placeholder ? ItemArt.PlaceholderPath() : null)) is { } path && SKBitmap.Decode(path) is { } read)
+                if ((await ItemArt.GetAsync(item).ConfigureAwait(false) ?? (placeholder ? ItemArt.PlaceholderPath() : null)) is { } path && AppBitmapDecoder.Decode(path) is { } read)
                 {
                     var bitmap = GiftArt.Small(read);
                     made = (SKImage.FromBitmap(bitmap), ChipArt.Bounds(bitmap));

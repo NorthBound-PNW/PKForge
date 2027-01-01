@@ -13,30 +13,53 @@ public static class AppBitmapDecoder
 {
     // The tablet has a 256 MB large heap. Avoid one untrusted/photo image consuming most of it.
     private const long DefaultPixelLimit = 8_388_608;
+    private const int MaxEncodedBytes = 32 * 1024 * 1024;
 
     public static SKBitmap? Decode(Stream stream, long maxPixels = DefaultPixelLimit)
     {
         ArgumentNullException.ThrowIfNull(stream);
         using var buffer = new MemoryStream();
-        stream.CopyTo(buffer);
+        var chunk = new byte[64 * 1024];
+        int read;
+        while ((read = stream.Read(chunk, 0, chunk.Length)) > 0)
+        {
+            if (buffer.Length + read > MaxEncodedBytes) return null;
+            buffer.Write(chunk, 0, read);
+        }
         return Decode(buffer.ToArray(), maxPixels);
     }
 
     public static SKBitmap? Decode(string path, long maxPixels = DefaultPixelLimit)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var info = new FileInfo(path);
+        if (!info.Exists || info.Length <= 0 || info.Length > MaxEncodedBytes) return null;
         return Decode(File.ReadAllBytes(path), maxPixels);
     }
 
     public static SKBitmap? Decode(byte[] encoded, long maxPixels = DefaultPixelLimit)
     {
         ArgumentNullException.ThrowIfNull(encoded);
-        if (encoded.Length == 0) return null;
+        if (encoded.Length == 0 || encoded.Length > MaxEncodedBytes) return null;
 #if ANDROID
         return DecodeAndroid(encoded, maxPixels);
 #else
         return SKBitmap.Decode(encoded);
 #endif
+    }
+
+    /// <summary>Decodes an image path into an SKImage, disposing the temporary bitmap.</summary>
+    public static SKImage? DecodeImage(string path, long maxPixels = DefaultPixelLimit)
+    {
+        using var bitmap = Decode(path, maxPixels);
+        return bitmap is null ? null : SKImage.FromBitmap(bitmap);
+    }
+
+    /// <summary>Decodes an image stream into an SKImage, disposing the temporary bitmap.</summary>
+    public static SKImage? DecodeImage(Stream stream, long maxPixels = DefaultPixelLimit)
+    {
+        using var bitmap = Decode(stream, maxPixels);
+        return bitmap is null ? null : SKImage.FromBitmap(bitmap);
     }
 
     /// <summary>Decodes an encoded image into an SKImage, disposing the temporary bitmap.</summary>
@@ -51,7 +74,7 @@ public static class AppBitmapDecoder
     {
         ArgumentNullException.ThrowIfNull(encoded);
         width = height = 0;
-        if (encoded.Length == 0) return false;
+        if (encoded.Length == 0 || encoded.Length > MaxEncodedBytes) return false;
 #if ANDROID
         using var options = new Android.Graphics.BitmapFactory.Options
         {

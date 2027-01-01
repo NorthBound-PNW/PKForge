@@ -264,7 +264,7 @@ public sealed partial class BoxBrowserPage
             var path = save is null ? await GameArt.GetIconAsync(game) : await GameArt.GetIconAsync(save) ?? await GameArt.GetIconAsync(game);
             return path is null ? null : await Task.Run(() =>
             {
-                using var bitmap = SKBitmap.Decode(path);
+                using var bitmap = AppBitmapDecoder.Decode(path);
                 return bitmap is null ? null : SKImage.FromBitmap(bitmap);
             });
         }

@@ -482,7 +482,7 @@ public static class DsChrome
             using var stream = FileSystem.OpenAppPackageFileAsync($"ui/theme/{name}.png").GetAwaiter().GetResult();
             App.Trace($"DsKit.ThemeArt {name}: package open done");
             App.Trace($"DsKit.ThemeArt {name}: Skia decode enter");
-            using var bitmap = SKBitmap.Decode(stream);
+            using var bitmap = AppBitmapDecoder.Decode(stream);
             App.Trace($"DsKit.ThemeArt {name}: Skia decode done ({bitmap?.Width ?? 0}x{bitmap?.Height ?? 0})");
             image = bitmap is null ? null : SKImage.FromBitmap(bitmap);
         }

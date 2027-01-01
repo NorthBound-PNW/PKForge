@@ -1211,7 +1211,7 @@ public sealed partial class BoxBrowserPage : ContentPage, IPadPagingHandler, IPa
             SKImage? Load(string? path)
             {
                 if (path is null || !File.Exists(path)) return null;
-                try { return SKImage.FromEncodedData(path); }
+                try { return AppBitmapDecoder.DecodeImage(path); }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
             }
             var hero = game is null ? null : Load(GameArt.GetHero(game) ?? (game.ArtLabel is { } art ? await GameArt.GetHeroAsync(art) : null));

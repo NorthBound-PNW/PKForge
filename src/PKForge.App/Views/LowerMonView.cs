@@ -1058,7 +1058,7 @@ public sealed class LowerMonView : ContentView
         try
         {
             using var stream = FileSystem.OpenAppPackageFileAsync(path).GetAwaiter().GetResult();
-            using var bitmap = SKBitmap.Decode(stream);
+            using var bitmap = AppBitmapDecoder.Decode(stream);
             image = bitmap is null ? null : SKImage.FromBitmap(bitmap);
         }
         catch (Exception error) when (error is IOException or Java.IO.IOException) { }

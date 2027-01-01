@@ -17,7 +17,7 @@ public static class AboutPopup
         var diagnostic = AppInfo.Current.PackageName?.EndsWith(".debug", StringComparison.OrdinalIgnoreCase) == true;
 
         SKImage? logo = null;
-        if (ThemeLogo.Png() is { } png) logo = SKImage.FromEncodedData(png);
+        if (ThemeLogo.Png() is { } png) logo = AppBitmapDecoder.DecodeImage(png);
         var scene = new AboutScene(logo, diagnostic ? $"v{version} · diagnostic" : $"v{version}");
 
         var canvas = new SKCanvasView { EnableTouchEvents = true };

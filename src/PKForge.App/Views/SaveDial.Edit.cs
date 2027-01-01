@@ -1219,7 +1219,7 @@ internal sealed partial class SaveDial
     {
         if (path is null) return null;
         if (SmallPictures.TryGetValue(path, out var known)) return known;
-        using var bitmap = SKBitmap.Decode(path);
+        using var bitmap = AppBitmapDecoder.Decode(path);
         return SmallPictures[path] = bitmap is null ? null : (SKImage.FromBitmap(bitmap), ChipArt.Bounds(bitmap));
     }
 }

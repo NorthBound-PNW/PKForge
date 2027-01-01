@@ -422,7 +422,7 @@ internal sealed partial class GiftCloth
         try
         {
             using var stream = FileSystem.OpenAppPackageFileAsync($"ui/pksm/{name}.png").GetAwaiter().GetResult();
-            using var bitmap = SKBitmap.Decode(stream);
+            using var bitmap = AppBitmapDecoder.Decode(stream);
             if (bitmap is not null)
             {
                 // The files are enlarged six times; their own pixels are what is drawn.

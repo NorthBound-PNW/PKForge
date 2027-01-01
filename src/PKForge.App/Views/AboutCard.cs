@@ -32,7 +32,7 @@ internal static class AboutCard
     internal static SKImage? Drawing()
     {
         if (Drawn.TryGetValue(T.Id, out var image)) return image;
-        using var file = ThemeLogo.Png() is { } png ? SKBitmap.Decode(png) : null;
+        using var file = ThemeLogo.Png() is { } png ? AppBitmapDecoder.Decode(png) : null;
         if (file is null) return null;
         // The file holds each of its pixels four times over.
         using var small = new SKBitmap(file.Width / 4, file.Height / 4);

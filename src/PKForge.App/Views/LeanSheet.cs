@@ -230,7 +230,7 @@ internal readonly struct LeanSheet(TouchArt art)
         {
             try
             {
-                using var bitmap = SKBitmap.Decode(PksmIcons.GetPng(name, PksmIcons.Native));
+                using var bitmap = AppBitmapDecoder.Decode(PksmIcons.GetPng(name, PksmIcons.Native));
                 using var whole = bitmap is null ? null : SKImage.FromBitmap(bitmap);
                 var bounds = bitmap is null ? default : StoragePaint.OpaqueBounds(bitmap, new SKRectI(0, 0, bitmap.Width, bitmap.Height));
                 image = whole is null ? null : Kit.SubsetOf(whole, bounds.IsEmpty ? new SKRectI(0, 0, whole.Width, whole.Height) : bounds);

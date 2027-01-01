@@ -126,7 +126,7 @@ public sealed partial class PadMenu : IPadHandler, IPadSounds
             try
             {
                 var png = PksmIcons.GetPng(name, PksmIcons.IsNative(name) ? PksmIcons.Native : name == "illegal" ? PksmIcons.Bad : PksmIcons.Cyan);
-                using var bitmap = SKBitmap.Decode(png);
+                using var bitmap = AppBitmapDecoder.Decode(png);
                 if (bitmap is not null)
                 {
                     var bounds = StoragePaint.OpaqueBounds(bitmap, new SKRectI(0, 0, bitmap.Width, bitmap.Height));

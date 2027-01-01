@@ -176,7 +176,7 @@ public sealed partial class PickerMenu : IPadHandler
             SKImage? image = null;
             try
             {
-                using var bitmap = File.Exists(path) ? SKBitmap.Decode(path) : null;
+                using var bitmap = File.Exists(path) ? AppBitmapDecoder.Decode(path) : null;
                 if (bitmap is not null)
                 {
                     // Cropped to the opaque pixels so the art fills its box in whole steps.

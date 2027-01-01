@@ -45,7 +45,7 @@ internal static class EvolutionPictures
         try
         {
             await using var stream = await FileSystem.OpenAppPackageFileAsync(path).ConfigureAwait(false);
-            using var bitmap = SKBitmap.Decode(stream);
+            using var bitmap = AppBitmapDecoder.Decode(stream);
             return bitmap is null ? null : (SKImage.FromBitmap(bitmap), ChipArt.Bounds(bitmap));
         }
         catch (Exception error) when (error is IOException or Java.IO.IOException) { return null; }

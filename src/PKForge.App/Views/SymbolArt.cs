@@ -47,7 +47,7 @@ internal static class SymbolArt
         SKImage? image = null;
         try
         {
-            using var bitmap = SKBitmap.Decode(PksmIcons.GetPng(name, PksmIcons.White));
+            using var bitmap = AppBitmapDecoder.Decode(PksmIcons.GetPng(name, PksmIcons.White));
             image = bitmap is null ? null : SKImage.FromBitmap(bitmap);
         }
         catch (Exception error) when (error is IOException or FileNotFoundException or ArgumentException) { }

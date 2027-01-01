@@ -69,7 +69,7 @@ public sealed class HomeTitleView : SKCanvasView
         try
         {
             using var stream = FileSystem.OpenAppPackageFileAsync($"ui/design/{name}.png").GetAwaiter().GetResult();
-            using var bitmap = SKBitmap.Decode(stream);
+            using var bitmap = AppBitmapDecoder.Decode(stream);
             if (bitmap is not null) picture = (SKImage.FromBitmap(bitmap), InkOf(bitmap));
         }
         catch (Exception error) when (error is IOException) { AppLog.Warn("home", $"{name}: {error.Message}"); }

@@ -24,6 +24,8 @@ public static class MauiProgram
         Views.PixelButtons.Register();
         Views.InPlaceTyping.Register();
 #endif
+        // Shared image normalization must use the platform-safe Android decoder too.
+        PKForge.Chrome.GameArtPaint.ImageDecoder = AppBitmapDecoder.Decode;
         // The artist's tiny egg frames use the same Android-native decode path as every other image.
         PKForge.Chrome.EggSprite.Load = frame =>
         {

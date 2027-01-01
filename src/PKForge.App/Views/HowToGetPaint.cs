@@ -50,7 +50,7 @@ internal static class HowToGetPaint
         try
         {
             using var stream = FileSystem.OpenAppPackageFileAsync($"ui/kinds/{name}.png").GetAwaiter().GetResult();
-            using var bitmap = SKBitmap.Decode(stream);
+            using var bitmap = AppBitmapDecoder.Decode(stream);
             image = bitmap is null ? null : SKImage.FromBitmap(bitmap);
         }
         catch (Exception error) when (error is IOException or FileNotFoundException) { }

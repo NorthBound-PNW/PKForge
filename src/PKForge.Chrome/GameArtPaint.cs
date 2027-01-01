@@ -14,6 +14,9 @@ public static class GameArtPaint
     public const int MaxInputBytes = 24 * 1024 * 1024;
     private const int MaxSourcePixels = 8192 * 8192;
 
+    /// <summary>Platform-owned decoder, installed by the app before image import is available.</summary>
+    public static Func<byte[], SKBitmap?>? ImageDecoder { get; set; }
+
     /// <summary>The longest side kept per kind, and the size small pixel art is grown toward.</summary>
     public static SKSizeI Bounds(GameArtKind kind) => kind switch
     {
@@ -32,7 +35,7 @@ public static class GameArtPaint
     };
 
     /// <summary>
-    /// Decodes any image Skia reads (PNG, JPEG, WebP, GIF, BMP...) and returns the PNG to keep:
+    /// Decodes a supported image through the installed platform decoder and returns the PNG to keep:
     /// aspect always kept; a large image scaled down smoothly to <see cref="Bounds"/>; a small one
     /// (pixel art) grown by a whole factor with nearest sampling, so its pixels stay square and
     /// sharp wherever it is drawn. Null for anything that is not a readable image.
@@ -42,13 +45,11 @@ public static class GameArtPaint
         if (data is null || data.Length == 0 || data.Length > MaxInputBytes) return null;
         try
         {
-            using var stream = new SKMemoryStream(data);
-            using var codec = SKCodec.Create(stream);
-            if (codec is null) return null;
-            var info = codec.Info;
-            if (info.Width <= 0 || info.Height <= 0 || (long)info.Width * info.Height > MaxSourcePixels) return null;
-            using var source = SKBitmap.Decode(codec, new SKImageInfo(info.Width, info.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
-            if (source is null) return null;
+            var decoder = ImageDecoder;
+            if (decoder is null) return null;
+            using var source = decoder(data);
+            if (source is null || source.Width <= 0 || source.Height <= 0
+                || (long)source.Width * source.Height > MaxSourcePixels) return null;
 
             var bounds = Bounds(kind);
             var fit = Math.Min(bounds.Width / (float)source.Width, bounds.Height / (float)source.Height);

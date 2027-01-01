@@ -560,7 +560,7 @@ internal static class DialPictures
             made = await Task.Run(async () =>
             {
                 var path = await (key.Kind switch { Kind.Logo => GameArt.GetLogoAsync(key.Game), Kind.Icon => GameArt.GetIconAsync(key.Game), _ => GameArt.GetHeroAsync(key.Game) });
-                if (path is null || SKBitmap.Decode(path) is not { } whole) return null;
+                if (path is null || AppBitmapDecoder.Decode(path) is not { } whole) return null;
                 using (whole)
                 {
                     if (key.Kind != Kind.Logo) return SKImage.FromBitmap(whole);

@@ -279,10 +279,7 @@ public static class Kit
             using var stream = FileSystem.OpenAppPackageFileAsync($"ui/design/{name}.png").GetAwaiter().GetResult();
             App.Trace($"Kit.KeyImage {name}: package open done");
 
-            // Do not hand MAUI\u2019s Android AssetInputStream to Skia\u2019s native stream adapter.
-            // On the Fire HD 10 (Android API 22), SKBitmap.Decode(Stream) stalled inside
-            // the decoder even for these tiny, valid 60x60 PNGs. Copy the asset through the
-            // managed Stream API first, then decode from stable in-memory bytes.
+            // Copy the asset through managed memory, then decode through the Android BitmapFactory boundary.
             App.Trace($"Kit.KeyImage {name}: package buffer enter");
             using var buffer = new MemoryStream();
             stream.CopyTo(buffer);
@@ -290,7 +287,7 @@ public static class Kit
             App.Trace($"Kit.KeyImage {name}: package buffer done ({encoded.Length} bytes)");
 
             App.Trace($"Kit.KeyImage {name}: bitmap decode enter");
-            using var bitmap = SKBitmap.Decode(encoded);
+            using var bitmap = AppBitmapDecoder.Decode(encoded, maxPixels: 4096);
             App.Trace($"Kit.KeyImage {name}: bitmap decode done ({bitmap?.Width ?? 0}x{bitmap?.Height ?? 0})");
             if (bitmap is null)
             {

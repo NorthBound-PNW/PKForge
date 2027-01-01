@@ -347,7 +347,7 @@ internal sealed class PlayStylePage(ISpriteService sprites, Action arrived)
         try
         {
             using var stream = FileSystem.OpenAppPackageFileAsync($"ui/design/{name}.png").GetAwaiter().GetResult();
-            using var bitmap = SKBitmap.Decode(stream);
+            using var bitmap = AppBitmapDecoder.Decode(stream);
             image = bitmap is null ? null : SKImage.FromBitmap(bitmap);
         }
         catch (Exception error) when (error is IOException or Java.IO.IOException) { }
