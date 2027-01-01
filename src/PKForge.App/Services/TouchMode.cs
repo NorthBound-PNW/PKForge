@@ -66,9 +66,12 @@ public static class TouchMode
 #if DIAGNOSTIC
         try
         {
+            PKForge.App.App.Trace("TouchMode getprop enter");
             using var asked = Java.Lang.Runtime.GetRuntime()?.Exec(["getprop", "debug.pkforge.touch"]);
             using var answer = new StreamReader(asked?.InputStream ?? Stream.Null);
-            return answer.ReadToEnd().Trim() switch { "1" => PlayStyle.Touch, "0" => PlayStyle.Handheld, _ => null };
+            var value = answer.ReadToEnd().Trim();
+            PKForge.App.App.Trace($"TouchMode getprop done: {(value.Length == 0 ? "unset" : "set")}");
+            return value switch { "1" => PlayStyle.Touch, "0" => PlayStyle.Handheld, _ => null };
         }
         catch (Exception error) when (error is IOException or Java.Lang.Exception) { return null; }
 #else
