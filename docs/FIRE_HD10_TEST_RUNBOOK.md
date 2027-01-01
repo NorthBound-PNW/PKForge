@@ -239,3 +239,34 @@ Do **not** expect `package open done`, `package buffer done`, or `bitmap decode 
 Interpret the last marker observed. If startup still stops after the API 21–22 fallback marker, the PNG decoder is no longer the blocking operation; investigate the next operation indicated by the log. On API 23+, the package-open/buffer/decode markers remain relevant.
 
 The next physical launch must reach the usable Home page. This key-art fix alone does not certify API 22 runtime compatibility. Offline save editing, SAF access, backup/restore, memory/performance, and disposable GBA/DS save round-trips remain separate acceptance tests.
+
+
+## 13. Fire HD 10 status-strip startup trace — 2027-01-01
+
+The API 22 key-art decoder fallback is now confirmed by the tablet log. HomePage proceeds through the filter and restore controls, header, shelf, destination cards, body, background, footer and title bar. The most recent stall is after:
+
+```text
+HomePage status strip enter
+```
+
+The next diagnostic package adds detailed markers for status-strip construction, battery access and clock-format lookup. After installing the newest approved diagnostic package, capture:
+
+```bat
+adb logcat -c
+adb shell am force-stop org.pkforge.app.diag53148390026a1
+adb shell monkey -p org.pkforge.app.diag53148390026a1 1
+timeout /t 20 >nul
+adb logcat -d -v time | findstr /i "PKForgeBoot DsChrome.StatusStrip BatteryGauge StatusClock AndroidRuntime FATAL EXCEPTION"
+```
+
+Interpret the last marker:
+- `BatteryGauge.RegisterReceiver enter` without `BatteryGauge.RegisterReceiver done`: investigate the Android battery-broadcast query.
+- `StatusClock Android Is24HourFormat enter` without its matching done marker: investigate the clock-format preference call.
+- `DsChrome.StatusStrip ...` markers that reach `grid done` but no `HomePage status strip done`: investigate the final return/layout boundary.
+- `HomePage status strip done` means the constructor advanced past the current stall; continue using the last subsequent `PKForgeBoot` marker rather than assuming startup succeeded.
+
+The package is `org.pkforge.app.diag53148390026a1` (launcher label `PKForge Diagnostics 53148390026`). It is approved for the next physical test because Actions run [53148390026](https://github.com/NorthBound-PNW/PKForge/actions/runs/53148390026) passed all tests and APK verification: 2,688 Domain and 3,112 Engine tests, zero failures/skips, Android build with zero warnings/errors, minSdk 21 / targetSdk 36, and Fire HD 10 ABI/native-payload verification.
+
+**One-diagnostic-at-a-time installation procedure:** before installing this APK, uninstall only the previous diagnostic package `org.pkforge.app.diag53144049077a1`. Do not uninstall `org.pkforge.app`, RetroArch, or remove/clear any app data or saves. Do not install another diagnostic alongside this one.
+
+Physical acceptance is not complete until the new APK reaches a usable Home screen and separate offline, SAF, backup/restore, performance and disposable GBA/DS save round-trip tests pass. Never test destructive operations on the only save.
