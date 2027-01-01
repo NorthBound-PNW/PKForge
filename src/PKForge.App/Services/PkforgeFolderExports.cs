@@ -21,7 +21,7 @@ public static class PkforgeFolderExports
         try
         {
             var batch = await Task.Run(files);
-            var written = await Task.Run(() => mirror.ExportAsync(batch, $"{DateTime.Now:yyyy-MM-dd HHmm} - {label}"));
+            var written = await Task.Run(() => mirror.ExportAsync(batch, $"{global::PKForge.App.Services.DeviceTime.LocalDateTime:yyyy-MM-dd HHmm} - {label}"));
             return $"{written} .pk file{(written == 1 ? "" : "s")} from {label} saved to {here}.";
         }
         catch (Exception error)
