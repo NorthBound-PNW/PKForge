@@ -512,6 +512,29 @@ public sealed class SaveWriteSafetyTests
     }
 
     [Fact]
+    public async Task WriteWaitsForPersistedIdentityLoadBeforeHonouringReadOnlyLock()
+    {
+        var bytes = SyntheticEmerald(rawSpecies: null);
+        using var session = Engine.OpenSession(bytes);
+        session.ApplyEdit(0, 1, new EntityEdit(Nickname: "EDITED"));
+        var candidate = session.Serialize();
+        var access = new MemoryAccess(bytes);
+        var identities = new DeferredIdentityStore(new SaveIdentity("doc", Locked: true));
+        var writer = new SafeSaveWriter(Engine, new NullBackups(), access, identities);
+
+        // The cached identity is intentionally unavailable until the background load ends.
+        // The write must remain pending rather than treating the save as unlocked.
+        var pending = writer.WriteAsync("doc", Snap(bytes), candidate).AsTask();
+        Assert.False(pending.IsCompleted);
+        Assert.Equal(0, access.Writes);
+
+        identities.CompleteLoad();
+        var refusal = await Assert.ThrowsAsync<UnsafeSaveWriteException>(async () => await pending);
+        Assert.Contains("read only", refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, access.Writes);
+    }
+
+    [Fact]
     public void ExpansionMonsAreNotMistakenForEmptySlots()
     {
         // PKHeX maps the foreign id to species 0; the diff must still see a Pokémon there,
@@ -647,6 +670,18 @@ public sealed class SaveWriteSafetyTests
         public SaveIdentity? Get(string documentId) => new(documentId, GameChoiceId: Choice);
         public void Set(SaveIdentity identity) { }
         public event Action<string>? Changed { add { } remove { } }
+    }
+
+    private sealed class DeferredIdentityStore(SaveIdentity initial) : ISaveIdentityStore
+    {
+        private readonly TaskCompletionSource _loaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private SaveIdentity _identity = initial;
+
+        public Task WhenLoaded => _loaded.Task;
+        public SaveIdentity? Get(string documentId) => _loaded.Task.IsCompleted && _identity.DocumentId == documentId ? _identity : null;
+        public void Set(SaveIdentity identity) => _identity = identity;
+        public event Action<string>? Changed { add { } remove { } }
+        public void CompleteLoad() => _loaded.SetResult();
     }
 
     private sealed class NullBackups : IBackupService
