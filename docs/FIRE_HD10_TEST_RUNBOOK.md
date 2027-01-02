@@ -69,3 +69,8 @@ AppAssetImageCache must retain no more than 32 MiB of estimated pixel memory and
 ### GameIcons source-image concurrency
 
 The GameIcons thumbnail cache must limit full-size source-image decode to one concurrent operation. Its 64-entry thumbnail cache and generation fence remain required; source-guard assertions verify semaphore acquisition and release in a finally block.
+
+
+### Battery indicator first-paint contract
+
+BatteryGauge.PaintNow must only request a coalesced worker refresh and draw Snapshot(); it must never call Read(). The Android sticky-broadcast battery query is a system/binder call and must remain inside the worker refresh. The source guard checks the paint method, worker scheduling, pending-request coalescing and active-surface invalidation.

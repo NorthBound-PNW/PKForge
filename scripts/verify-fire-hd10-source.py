@@ -32,6 +32,20 @@ if problems:
     print("Direct Skia image decoding is forbidden in Android app/chrome code; use AppBitmapDecoder:")
     print("\n".join(problems))
     sys.exit(1)
+# The Home header's battery icon must not make a synchronous Android binder call while painting.
+ds_kit = (APP / "Views" / "DsKit.cs").read_text(encoding="utf-8")
+paint_now_start = ds_kit.find("internal static void PaintNow(SKCanvas c)")
+paint_now_end = ds_kit.find("private static void Paint(SKCanvas c, float height", paint_now_start)
+paint_now = ds_kit[paint_now_start:paint_now_end] if paint_now_start >= 0 and paint_now_end > paint_now_start else ""
+if "RequestRefresh();" not in paint_now or "Snapshot()" not in paint_now or "Read()" in paint_now:
+    problems.append("BatteryGauge.PaintNow: battery system/binder read remains in the Skia paint path")
+if "private static void RequestRefresh()" not in ds_kit or "_ = Task.Run(() =>" not in ds_kit:
+    problems.append("BatteryGauge: Android battery sampling is not scheduled on a worker")
+if "Interlocked.CompareExchange(ref _readQueued, 1, 0)" not in ds_kit or "Interlocked.Exchange(ref _readQueued, 0)" not in ds_kit:
+    problems.append("BatteryGauge: concurrent battery refreshes are not coalesced")
+if "ArtInvalidator.InvalidateAll();" not in ds_kit:
+    problems.append("BatteryGauge: updated cached battery state does not repaint active surfaces")
+
 # Startup ordering is part of this device-specific compatibility contract. A dispatcher
 # yield is not a rendered frame: the Android gate must observe a real decor-view draw,
 # then post the queued work after the traversal returns.

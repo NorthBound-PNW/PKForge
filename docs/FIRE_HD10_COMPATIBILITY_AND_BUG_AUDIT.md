@@ -94,3 +94,8 @@ The cache now also allows at most two of its image loaders/decoders at a time. A
 ### Game shelf: bound concurrent source-image decodes
 
 GameIcons.OfAllAsync can fan out across all detected saves. The output cache retains 128px thumbnails, but each worker first decodes the original image, which can be substantially larger. GameIcons now serializes source-image decode to one worker at a time; path lookup remains asynchronous, generation fencing and the 64-entry thumbnail cache remain in place. This controls transient bitmap concurrency for GameIcons specifically, not the whole app's native memory.
+
+
+### Battery indicator: synchronous Android binder call removed from first paint
+
+HomePage.StageTop drew BatteryGauge by calling PaintNow. PaintNow called Read(), which synchronously used Android Context.RegisterReceiver(null, ACTION_BATTERY_CHANGED). This is a system/binder call inside the Skia render callback, and the separate MAUI battery widget also read synchronously in its constructor and Loaded callback. BatteryGauge now maintains a tiny shared snapshot and coalesces refresh requests. All OS battery sampling runs in Task.Run; both the MAUI view and the Home painter draw only the cached snapshot. Completion asks ArtInvalidator to repaint the active surfaces. Until the first worker refresh completes, the icon shows the prior fallback of a full battery. This eliminates a concrete synchronous system call from the critical first-render path.

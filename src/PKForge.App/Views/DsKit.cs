@@ -251,20 +251,20 @@ public sealed class ShelfArrow : SKCanvasView
 /// </summary>
 public sealed class BatteryGauge : SKCanvasView
 {
-    private double _level = 1;
-    private bool _low;
+    private const long RefreshIntervalMs = 60_000;
+    private static readonly object BatteryGate = new();
+    private static double _level = 1;
+    private static bool _charging;
+    private static long _lastReadAt;
+    private static int _readQueued;
     private bool _shown;
 
     public BatteryGauge()
     {
-        App.Trace("BatteryGauge ctor enter");
         WidthRequest = 26;
         HeightRequest = 13;
         InputTransparent = true;
         PaintSurface += PaintGuard.Wrap("BatteryGauge", (_, a) => Paint(a.Surface.Canvas, a.Info));
-        App.Trace("BatteryGauge initial Refresh enter");
-        Refresh();
-        App.Trace("BatteryGauge initial Refresh done");
         Loaded += (_, _) =>
         {
             _shown = true;
@@ -278,27 +278,65 @@ public sealed class BatteryGauge : SKCanvasView
         Unloaded += (_, _) => _shown = false;
     }
 
-    private void Refresh()
+    private void Refresh() => RequestRefresh();
+
+    /// <summary>
+    /// BatteryManager's sticky broadcast is a synchronous Android binder call. Coalesce refreshes
+    /// and perform it on a worker; a paint callback only reads the last tiny cached snapshot.
+    /// </summary>
+    private static void RequestRefresh()
     {
-        App.Trace("BatteryGauge Read enter");
-        var (level, charging) = Read();
-        App.Trace($"BatteryGauge Read done: level={level:F2}, charging={charging}");
-        var low = level <= 0.15 && !charging;
-        if (Math.Abs(level - _level) < 0.005 && low == _low) return;
-        (_level, _low) = (level, low);
-        InvalidateSurface();
+        lock (BatteryGate)
+        {
+            var now = Environment.TickCount64;
+            if (_lastReadAt != 0 && now - _lastReadAt < RefreshIntervalMs) return;
+        }
+        if (Interlocked.CompareExchange(ref _readQueued, 1, 0) != 0) return;
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                App.Trace("BatteryGauge background Read enter");
+                var (level, charging) = Read();
+                lock (BatteryGate)
+                {
+                    _level = level;
+                    _charging = charging;
+                    _lastReadAt = Environment.TickCount64;
+                }
+                App.Trace($"BatteryGauge background Read done: level={level:F2}, charging={charging}");
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                lock (BatteryGate) _lastReadAt = Environment.TickCount64;
+                AppLog.Warn("battery", $"Could not refresh the battery indicator: {error.Message}");
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _readQueued, 0);
+                ArtInvalidator.InvalidateAll();
+            }
+        });
+    }
+
+    private static (double Level, bool Charging) Snapshot()
+    {
+        lock (BatteryGate) return (_level, _charging);
     }
 
     private void Paint(SKCanvas c, SKImageInfo info)
     {
         c.Clear(SKColors.Transparent);
-        Paint(c, info.Height, _level, _low);
+        var (level, charging) = Snapshot();
+        Paint(c, info.Height, level, level <= 0.15 && !charging);
     }
 
-    /// <summary>The battery as it is now, in a place 26 wide and 13 high.</summary>
+    /// <summary>The last sampled battery level, drawn without a system call in the render path.</summary>
     internal static void PaintNow(SKCanvas c)
     {
-        var (level, charging) = Read();
+        RequestRefresh();
+        var (level, charging) = Snapshot();
         Paint(c, 13, level, level <= 0.15 && !charging);
     }
 

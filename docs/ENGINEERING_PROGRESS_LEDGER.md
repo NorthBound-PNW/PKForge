@@ -98,3 +98,10 @@ undefined
 - GameIcons.OfAllAsync could schedule many source-image decodes at once while a save shelf was being populated. Although retained thumbnails are 128px, each worker first decodes the original file, which may consume several MiB of native memory.
 - Added a one-at-a-time decode semaphore around GameIcons.Read(path), released in finally. Cache lookups, path resolution, generation fences and bounded 64-thumbnail cache remain unchanged.
 - Added source-guard assertions for the serialized decode and finally-based release.
+
+
+## 2027-01-02 follow-up: remove Android battery binder reads from paint
+
+- BatteryGauge.PaintNow previously called Read(), which performs synchronous Context.RegisterReceiver(null, ACTION_BATTERY_CHANGED) from HomePage.StageTop's Skia paint callback. The MAUI BatteryGauge constructor/Loaded path also performed the same synchronous call.
+- Replaced these calls with a cached level/charging snapshot. RequestRefresh coalesces requests and samples BatteryManager on a background Task.Run; all drawing paths read only the cached values. Completion invalidates active Skia surfaces through ArtInvalidator.
+- The indicator retains its minute refresh cadence and uses a full-battery fallback until the first background sample completes. Added guard assertions that prevent a synchronous Read from returning to PaintNow.
