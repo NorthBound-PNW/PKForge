@@ -205,3 +205,9 @@ undefined
 - The next step failed before Android compilation because scripts/verify-fire-hd10-source.py contained a malformed leftover fragment (a detached AppLog assertion and unmatched closing parenthesis) after an early result block. This was a verifier syntax error, not an application or test failure.
 - Removed the seven malformed/duplicate lines and the premature result block. The sole final problems check and success message remain at the end, after all guard assertions.
 - Fix committed as 29c4b77244d3a55fb511e98497979b17963937a3. The exact new head has not yet run through CI; source-guard syntax and assertions, Android compilation, APK verification and artifact production remain pending. No APK has been approved for installation.
+
+## 2027-01-02 verifier repair follow-through
+
+- A final structure review after commit 29c4b772 found that the first cleanup was incomplete: a detached AppLog fragment remained later in the file, along with a duplicated mid-file problems/exit/success block that would have stopped later checks from running.
+- Removed that complete stale fragment in commit 66e1faf102811716bb059c8dae8c36c69a4075ad. The AppLog executable-line assertions remain in their proper section near the beginning. The file now has only the intentional early rejection for forbidden direct Skia image decoders and one final aggregate problems/exit/success block at the end. The archive identity-load assertion remains in place.
+- This repair has been reviewed structurally through the full source layout, but it has not yet been executed by CI or locally compiled with Python. The next manual Actions run must validate Python parsing, all source assertions, Android compilation, APK compatibility and artifact creation. No APK is approved for installation.
