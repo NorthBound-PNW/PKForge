@@ -220,3 +220,14 @@ The actual resolved graph is not yet known; it can only be confirmed by running 
 ### MAUI 9 support status: diagnostic experiment only
 
 MAUI 9 reached end of support on May 12, 2026; the official support policy lists 9.0.120 as its final servicing release. The current MAUI 9.0.120 pin is strictly a diagnostic compatibility experiment based on upstream issue #34375, not a supported release configuration. Do not merge this package line into the default branch, publish a production release, or leave the app on MAUI 9 for long-term use. If it does improve the Fire HD 10 startup, treat that as evidence of a MAUI 10 regression and use it to select a supported remediation path; it is not itself the final fix.
+
+
+### Run #138: MAUI 9 restore was clean; source API compatibility blocked Android compilation
+
+Run #138 ([53271054701](https://github.com/NorthBound-PNW/PKForge/actions/runs/53271054701)) validated the intended package downgrade against the exact MAUI 9 dependency family. The restore guard printed all eight required MAUI packages at 9.0.120 and all resolved Microsoft.Extensions packages at 9.0.9. Domain tests passed 2,696/2,696; Engine tests passed 3,113/3,113; the Fire HD 10 source verifier passed. The Android build then failed with 21 compile errors, all explained by MAUI 10 API usage in the application source:
+- `FadeToAsync`, `TranslateToAsync`, and `ScaleToAsync` are MAUI 10 names. MAUI 9 exposes the same animation operations as `FadeTo`, `TranslateTo`, and `ScaleTo`, returning `Task<bool>`.
+- MAUI 9's `NavigatedFromEventArgs.NavigationType` exists but is internal; MAUI 10 makes the property and enum public. The app only relies on four values that exist in both versions: Push, Pop, PopToRoot, and Remove.
+
+The MAUI 9 diagnostic now has a compile-time-only adapter selected by `MauiVersion == 9.0.120`. Animation wrappers call the legacy methods and preserve their task/cancel result. Navigation classification reads the existing internal enum by reflection only in the MAUI 9 build; the MAUI 10 build uses its public property directly. The three existing navigation cleanup call sites now go through the shared helper. When the MAUI 10 version is selected, the compatibility animation file is excluded by the preprocessor and no reflection path is compiled.
+
+Added five source-compatibility regression checks and a separate CI step to run them after restore/package verification. Run #138 did not produce an APK and did not consume a physical startup attempt. The installed Run #131 diagnostic remains unchanged. This adapter only makes the older framework source-compatible; it does not claim to fix the startup hang.
