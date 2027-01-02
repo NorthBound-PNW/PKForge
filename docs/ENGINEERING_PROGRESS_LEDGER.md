@@ -314,3 +314,9 @@ undefined
 - Executed all five unit cases in the available Python environment: 5 passed. Cases cover a clean MAUI 9 / Extensions 9 graph, a mixed MAUI 10 package, a mixed Extensions 10 package, a missing required MAUI package, and a malformed assets object.
 - The current working branch and draft PR head are `137097eb7c4533ecf7350579e43d3ba4d9c46720`. No Actions run exists for this head or the MAUI 9 candidate; the newest run remains Run #137 at `43ead3b34fa34754942b49628acd25310d245841`.
 - The available execution environment has no .NET SDK installed, so the actual NuGet restore graph and Android compile have not been run locally. The Actions workflow must be manually dispatched on this exact branch to exercise restore, the new package guard, existing tests, Android build and APK verifier. No APK from the MAUI 9 candidate has been produced or installed; no physical startup attempt has been consumed.
+
+
+## 2027-01-02 — MAUI 9 candidate is diagnostic-only
+
+- MAUI 9 ended support on May 12, 2026; 9.0.120 is its final servicing release. The 9.0.120 branch pin is solely an isolation experiment based on a close MAUI 10 Android startup report, not a supportable production package baseline.
+- Do not merge this version pin into main or ship a production release from it. If it starts successfully, use that result to isolate the regression and then move to a supported MAUI 10 remediation. If it fails or cannot build cleanly, revert the package experiment rather than retaining unsupported framework dependencies.
