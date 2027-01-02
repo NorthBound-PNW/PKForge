@@ -363,6 +363,12 @@ public static class DataArchive
         foreach (var entry in MissingFiles(archive, appDataRoot, WalkerFolder).Where(e => e.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)).ToArray())
             Extract(entry, appDataRoot, WalkerFolder);
 
+        // Restore is an explicit, synchronous user operation. Unlike Home's startup
+        // shelf scan, it must compare imports against the complete on-disk identity set
+        // before deciding that an incoming identity is missing.
+        if (identities is JsonSaveIdentityStore jsonIdentities)
+            jsonIdentities.WhenLoaded.GetAwaiter().GetResult();
+
         var names = 0;
         foreach (var identity in ArchivedIdentities(archive))
         {
