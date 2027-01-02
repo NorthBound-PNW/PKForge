@@ -305,3 +305,12 @@ undefined
 - Added `scripts/verify_maui_package_line.py`, which reads NuGet's `obj/project.assets.json`, requires the MAUI Controls / Core / Essentials / Graphics / Resizetizer package family at exactly 9.0.120, and rejects any resolved `Microsoft.Extensions.*` package outside major version 9.
 - Added five unit tests for a valid graph, mixed MAUI version, mixed Extensions major version, missing required MAUI package and malformed assets input. The workflow now runs the unit tests and restore-graph verifier immediately after restore, before tests or Android compilation.
 - These are guards around the experiment, not results. The branch's latest restore has not yet run in Actions; exact resolution, compilation, APK packaging, and physical tablet startup remain unverified.
+
+
+## 2027-01-02 — MAUI isolation guard locally tested; Actions validation needed
+
+- The MAUI version pin now sets `MauiVersion=9.0.120` and routes the Controls PackageReference through that property. The build workload remains .NET SDK / MAUI Android workload 10.0.403.
+- The workflow now runs the five-case Python unit test suite for the restore-graph guard and then inspects the actual app `project.assets.json` after `dotnet restore`. It requires the eight MAUI NuGet packages at exactly 9.0.120 and all resolved `Microsoft.Extensions.*` packages at major 9 before tests/build can proceed.
+- Executed all five unit cases in the available Python environment: 5 passed. Cases cover a clean MAUI 9 / Extensions 9 graph, a mixed MAUI 10 package, a mixed Extensions 10 package, a missing required MAUI package, and a malformed assets object.
+- The current working branch and draft PR head are `137097eb7c4533ecf7350579e43d3ba4d9c46720`. No Actions run exists for this head or the MAUI 9 candidate; the newest run remains Run #137 at `43ead3b34fa34754942b49628acd25310d245841`.
+- The available execution environment has no .NET SDK installed, so the actual NuGet restore graph and Android compile have not been run locally. The Actions workflow must be manually dispatched on this exact branch to exercise restore, the new package guard, existing tests, Android build and APK verifier. No APK from the MAUI 9 candidate has been produced or installed; no physical startup attempt has been consumed.
