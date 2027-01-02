@@ -59,3 +59,8 @@ If any gate is incomplete, keep auditing source and tests. Do not ask the user t
 ### First visible Home paint: ChipArt icon is optional and asynchronous
 
 The Home status/header painter requests the achievements icon through ChipArt.IconImage. This call now returns a cache hit or an immediate null while a bounded worker-backed cache opens/tints/decodes the PNG. The first Home frame therefore does not wait for that optional image. The weak canvas registry repaints after completion; ArtMemory can trim the bounded cache.
+
+
+### Additional image-cache memory gate
+
+AppAssetImageCache must retain no more than 32 MiB of estimated pixel memory and no more than 128 image entries, and must run no more than two loaders/decoders concurrently. The source guard checks the budget, pixel accounting, semaphore acquisition and finally-based release. This is a bound for that cache only; do not describe it as a process-wide cap.

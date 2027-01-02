@@ -311,6 +311,14 @@ if "using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, File
 
 
 asset_cache = (APP / "Services" / "AppAssetImageCache.cs").read_text(encoding="utf-8")
+for marker in ("private const long RetainedPixelBudget = 32L * 1024 * 1024;",
+               "private static readonly SemaphoreSlim DecodeGate = new(2, 2);",
+               "checked((long)image.Width * image.Height * 4)",
+               "_retainedBytes > RetainedPixelBudget",
+               "await DecodeGate.WaitAsync().ConfigureAwait(false)",
+               "finally { DecodeGate.Release(); }"):
+    if marker not in asset_cache:
+        problems.append(f"AppAssetImageCache.cs: missing Fire HD 10 memory/concurrency guard: {marker}")
 if "return GetCore(key, () => Task.Run(async () =>" not in asset_cache:
     problems.append("AppAssetImageCache.Get: packaged-asset open can start synchronously on the UI/render thread")
 if "await FileSystem.OpenAppPackageFileAsync(assetPath).ConfigureAwait(false)" not in asset_cache:

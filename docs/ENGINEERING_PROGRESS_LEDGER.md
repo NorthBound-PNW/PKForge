@@ -84,3 +84,10 @@ undefined
 - ChipArt.IconImage was still opening/tinting a PKSM PNG and decoding an SKBitmap synchronously from Skia paint callbacks. Home's first StageTop paint calls it for the achievements icon, so this was on the critical first-visible-frame path.
 - Replaced the unbounded static ChipArt icon dictionary and synchronous decoder with PksmIconImageCache, which uses AppAssetImageCache's bounded, trim-aware worker loader and global weak canvas invalidation. The first frame draws without the optional icon; the icon appears after its worker load completes.
 - Added source-guard checks preventing direct PKSM byte loading, bitmap decoding or a new unbounded icon dictionary in ChipKit.
+
+
+## 2027-01-02 follow-up: bound AppAssetImageCache by native pixel memory
+
+- Added a 32 MiB retained-pixel budget in addition to the existing 128-entry cap. Cache insertion accounts for each SKImage's width × height × 4 bytes and evicts FIFO entries until both limits are met; memory trim resets the byte accounting.
+- Limited AppAssetImageCache's concurrent image loads/decodes to two. Packaged-file opens, user-file decodes and generated/tinted PKSM icon work all acquire the same semaphore on workers; the UI/render thread never waits on it.
+- Added source-guard assertions for the byte budget, pixel accounting, two-worker semaphore and release-on-failure pattern. The cache budget covers AppAssetImageCache's retained images, not every native image cache in the application; other cache families retain their own limits.

@@ -10,9 +10,15 @@ namespace PKForge.App.Services;
 internal static class AppAssetImageCache
 {
     private const int Capacity = 128;
+    // 4 bytes/pixel. The image decoder permits 4 MP per image, but count-only
+    // retention could still approach 2 GB at 128 entries on this 256 MB tablet.
+    private const long RetainedPixelBudget = 32L * 1024 * 1024;
+    private static readonly SemaphoreSlim DecodeGate = new(2, 2);
     private static readonly object Gate = new();
     private static readonly Dictionary<string, SKImage?> Images = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, long> ImageBytes = new(StringComparer.Ordinal);
     private static readonly Queue<string> Eviction = new();
+    private static long _retainedBytes;
     private static readonly HashSet<string> Loading = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, List<Action>> Waiters = new(StringComparer.Ordinal);
     private static int _generation;
@@ -25,6 +31,8 @@ internal static class AppAssetImageCache
         {
             _generation++;
             Images.Clear();
+            ImageBytes.Clear();
+            _retainedBytes = 0;
             Eviction.Clear();
         }
     }
@@ -40,8 +48,13 @@ internal static class AppAssetImageCache
         // not merely the continuation, or package I/O can still begin on the render/UI thread.
         return GetCore(key, () => Task.Run(async () =>
         {
-            await using var stream = await FileSystem.OpenAppPackageFileAsync(assetPath).ConfigureAwait(false);
-            return AppBitmapDecoder.Decode(stream);
+            await DecodeGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                await using var stream = await FileSystem.OpenAppPackageFileAsync(assetPath).ConfigureAwait(false);
+                return AppBitmapDecoder.Decode(stream);
+            }
+            finally { DecodeGate.Release(); }
         }), transform, loaded);
     }
 
@@ -49,12 +62,22 @@ internal static class AppAssetImageCache
     public static SKImage? GetFile(string key, string path, Func<SKBitmap, SKImage?>? transform = null, Action? loaded = null)
     {
         if (string.IsNullOrWhiteSpace(path)) return null;
-        return GetCore(key, () => Task.Run(() => AppBitmapDecoder.Decode(path)), transform, loaded);
+        return GetCore(key, () => Task.Run(async () =>
+        {
+            await DecodeGate.WaitAsync().ConfigureAwait(false);
+            try { return AppBitmapDecoder.Decode(path); }
+            finally { DecodeGate.Release(); }
+        }), transform, loaded);
     }
 
     /// <summary>Runs an encoded/generated bitmap loader on a worker; callers must not do file I/O first.</summary>
     public static SKImage? GetGenerated(string key, Func<SKBitmap?> load, Func<SKBitmap, SKImage?>? transform = null, Action? loaded = null) =>
-        GetCore(key, () => Task.Run(load), transform, loaded);
+        GetCore(key, () => Task.Run(async () =>
+        {
+            await DecodeGate.WaitAsync().ConfigureAwait(false);
+            try { return load(); }
+            finally { DecodeGate.Release(); }
+        }), transform, loaded);
 
     private static SKImage? GetCore(string key, Func<Task<SKBitmap?>> load, Func<SKBitmap, SKImage?>? transform, Action? loaded)
     {
@@ -107,9 +130,17 @@ internal static class AppAssetImageCache
             if (generation == _generation)
             {
                 Images[key] = image;
+                var bytes = image is null ? 0 : checked((long)image.Width * image.Height * 4);
+                ImageBytes[key] = bytes;
+                _retainedBytes = checked(_retainedBytes + bytes);
                 Eviction.Enqueue(key);
-                while (Images.Count > Capacity && Eviction.TryDequeue(out var oldest))
+                while ((Images.Count > Capacity || _retainedBytes > RetainedPixelBudget)
+                    && Eviction.TryDequeue(out var oldest))
+                {
                     Images.Remove(oldest);
+                    if (ImageBytes.Remove(oldest, out var removedBytes))
+                        _retainedBytes = Math.Max(0, _retainedBytes - removedBytes);
+                }
                 accepted = true;
             }
         }

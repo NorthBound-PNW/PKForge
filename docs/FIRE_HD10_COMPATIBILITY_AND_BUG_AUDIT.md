@@ -82,3 +82,10 @@ The source guard now checks these three contracts. This reduces a concrete class
 ChipArt.IconImage previously synchronously called PksmIcons.GetPng and AppBitmapDecoder.Decode inside a Skia painter. HomePage.StageTop requests the achievements icon from this method, putting packaged-asset access and PNG decoding on the first visible Home render path. The method now delegates to PksmIconImageCache, so a cache miss returns immediately, performs file I/O/decoding on a worker and invalidates weakly registered canvases after completion. The prior unbounded static dictionary has been removed in favor of AppAssetImageCache's bounded, trim-aware cache.
 
 This removes a concrete synchronous image-loading path from first paint. It does not prove the complete first frame or startup path works on the physical Fire HD 10.
+
+
+### AppAssetImageCache native-memory budget and decode concurrency
+
+The general image cache was previously capped at 128 entries but had no byte/pixel budget. The shared decoder allows up to 4,194,304 pixels (about 16 MiB at four bytes per pixel) per image, so count-only retention was not a safe bound for a 256 MiB large heap. AppAssetImageCache now has a 32 MiB retained-pixel budget, while keeping its 128-entry cap. It tracks each cached image's width × height × 4 bytes and evicts oldest references until both bounds hold; memory trim resets the accounting.
+
+The cache now also allows at most two of its image loaders/decoders at a time. All three entry types—packaged assets, file-backed art and generated/tinted images—acquire the same semaphore inside Task.Run and release it in finally. This bounds transient decoded-image concurrency for this cache and never makes a Skia paint callback wait for a worker slot. Other image-cache families are separate and retain their own memory/concurrency controls; this is not a global process-wide native-memory cap.
