@@ -231,3 +231,13 @@ Run #138 ([53271054701](https://github.com/NorthBound-PNW/PKForge/actions/runs/5
 The MAUI 9 diagnostic now has a compile-time-only adapter selected by `MauiVersion == 9.0.120`. Animation wrappers call the legacy methods and preserve their task/cancel result. Navigation classification reads the existing internal enum by reflection only in the MAUI 9 build; the MAUI 10 build uses its public property directly. The three existing navigation cleanup call sites now go through the shared helper. When the MAUI 10 version is selected, the compatibility animation file is excluded by the preprocessor and no reflection path is compiled.
 
 Added five source-compatibility regression checks and a separate CI step to run them after restore/package verification. Run #138 did not produce an APK and did not consume a physical startup attempt. The installed Run #131 diagnostic remains unchanged. This adapter only makes the older framework source-compatible; it does not claim to fix the startup hang.
+
+
+### MAUI 9 compatibility-adapter validation before retry
+
+The conditional compatibility bridge is in place:
+- `Maui9AnimationCompat.cs` is compiled only under `PKFORGE_MAUI9_COMPAT`, which the app project defines only when `MauiVersion=9.0.120`. It forwards the three MAUI 10 Async-suffixed animation APIs to MAUI 9's original methods and returns their original `Task<bool>`.
+- `NavigatedFromCompat` centralizes the three page cleanup decisions. Its MAUI 9 branch resolves the existing internal `NavigationType` property using public/non-public reflection; the MAUI 10 branch reads the public property directly. The app only asks for values shared by both versions.
+- Bank, BoxBrowser and ItemBank navigation cleanup now use the shared classifier. Their Push vs Pop/PopToRoot/Remove behavior is retained.
+- Added five test cases for the version condition, animation wrappers, MAUI 9/10 navigation access paths, classification semantics and all call sites. Executed the test module in a local source fixture: 5/5 passed. The workflow also runs these tests after restore/package graph validation.
+- This remains a compile compatibility adapter for the MAUI 9 experiment, not a framework startup fix. The adapter itself has not yet been compiled by the .NET SDK; CI on the next branch head must validate actual MAUI 9 assemblies before an APK can exist.
