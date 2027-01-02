@@ -64,3 +64,8 @@ The Home status/header painter requests the achievements icon through ChipArt.Ic
 ### Additional image-cache memory gate
 
 AppAssetImageCache must retain no more than 32 MiB of estimated pixel memory and no more than 128 image entries, and must run no more than two loaders/decoders concurrently. The source guard checks the budget, pixel accounting, semaphore acquisition and finally-based release. This is a bound for that cache only; do not describe it as a process-wide cap.
+
+
+### GameIcons source-image concurrency
+
+The GameIcons thumbnail cache must limit full-size source-image decode to one concurrent operation. Its 64-entry thumbnail cache and generation fence remain required; source-guard assertions verify semaphore acquisition and release in a finally block.

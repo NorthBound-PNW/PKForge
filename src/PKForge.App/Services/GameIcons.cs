@@ -10,6 +10,9 @@ public static class GameIcons
     private const int Capacity = 64;
     private static readonly Dictionary<string, SKImage> Made = [];
     private static readonly Queue<string> Eviction = new();
+    // OfAllAsync can request dozens of source images at once. Decode one full-size source at a time;
+    // the final cached 128px thumbnails are small, but their temporary originals may not be.
+    private static readonly SemaphoreSlim DecodeGate = new(1, 1);
     private static int _generation;
 
     static GameIcons() => ArtMemory.OnTrim(Made, TrimMemory);
@@ -58,7 +61,12 @@ public static class GameIcons
             generation = _generation;
         }
 
-        var image = await Task.Run(() => Read(path)).ConfigureAwait(false);
+        var image = await Task.Run(async () =>
+        {
+            await DecodeGate.WaitAsync().ConfigureAwait(false);
+            try { return Read(path); }
+            finally { DecodeGate.Release(); }
+        }).ConfigureAwait(false);
         if (image is null) return null;
 
         lock (Made)

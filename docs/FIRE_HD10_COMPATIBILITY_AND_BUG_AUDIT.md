@@ -89,3 +89,8 @@ This removes a concrete synchronous image-loading path from first paint. It does
 The general image cache was previously capped at 128 entries but had no byte/pixel budget. The shared decoder allows up to 4,194,304 pixels (about 16 MiB at four bytes per pixel) per image, so count-only retention was not a safe bound for a 256 MiB large heap. AppAssetImageCache now has a 32 MiB retained-pixel budget, while keeping its 128-entry cap. It tracks each cached image's width × height × 4 bytes and evicts oldest references until both bounds hold; memory trim resets the accounting.
 
 The cache now also allows at most two of its image loaders/decoders at a time. All three entry types—packaged assets, file-backed art and generated/tinted images—acquire the same semaphore inside Task.Run and release it in finally. This bounds transient decoded-image concurrency for this cache and never makes a Skia paint callback wait for a worker slot. Other image-cache families are separate and retain their own memory/concurrency controls; this is not a global process-wide native-memory cap.
+
+
+### Game shelf: bound concurrent source-image decodes
+
+GameIcons.OfAllAsync can fan out across all detected saves. The output cache retains 128px thumbnails, but each worker first decodes the original image, which can be substantially larger. GameIcons now serializes source-image decode to one worker at a time; path lookup remains asynchronous, generation fencing and the 64-entry thumbnail cache remain in place. This controls transient bitmap concurrency for GameIcons specifically, not the whole app's native memory.

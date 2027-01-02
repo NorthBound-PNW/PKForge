@@ -325,6 +325,11 @@ if "await FileSystem.OpenAppPackageFileAsync(assetPath).ConfigureAwait(false)" n
     problems.append("AppAssetImageCache.Get: packaged asset loader is missing its async platform open")
 
 game_icons_source = (APP / "Services" / "GameIcons.cs").read_text(encoding="utf-8")
+for marker in ("private static readonly SemaphoreSlim DecodeGate = new(1, 1);",
+               "await DecodeGate.WaitAsync().ConfigureAwait(false)",
+               "finally { DecodeGate.Release(); }"):
+    if marker not in game_icons_source:
+        problems.append(f"GameIcons: full-size art decodes are not serialized: {marker}")
 for marker in ("Task.Run(async () =>", "GameArt.GetIconAsync(save).ConfigureAwait(false)",
                "GameArt.GetIconAsync(game).ConfigureAwait(false)"):
     if marker not in game_icons_source:
