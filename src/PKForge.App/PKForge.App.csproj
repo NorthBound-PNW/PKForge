@@ -26,6 +26,10 @@
     <!-- The music is read straight from the APK, which needs it stored, not compressed. -->
     <AndroidStoreUncompressedFileExtensions>.ogg;$(AndroidStoreUncompressedFileExtensions)</AndroidStoreUncompressedFileExtensions>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(MauiVersion)' == '9.0.120'">
+    <!-- Temporary source-compatibility adapter for the MAUI 9 startup-isolation diagnostic only. -->
+    <DefineConstants>$(DefineConstants);PKFORGE_MAUI9_COMPAT</DefineConstants>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(DiagnosticBuild)' == 'true'">
     <!-- Diagnostic builds install beside production and cannot overwrite its app-private data. -->
     <ApplicationId>org.pkforge.app.debug</ApplicationId>
