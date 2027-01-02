@@ -39,3 +39,18 @@ undefined
 - Exercise Home's shelf on both touch and controller layouts with repeated rescan/reordering of save cards. Confirm simultaneous cover requests for the same document are deduplicated and the cache remains capped at 48.
 - Open Save Dial's ribbon editor with uncached user art. Confirm the first paint does not decode the path synchronously, and that each image appears after the editor's redraw callback.
 - Trigger memory trim while ribbon images and Home covers are loading. Confirm stale results are discarded/retried and no cached layer pins pre-trim image references.
+
+
+## Pre-install qualification gate — strict Fire HD 10 acceptance
+
+A diagnostic APK is **not eligible for installation** merely because it compiles or CI is green. Keep the original PKForge installation, RetroArch and all saves untouched until every source/build gate below is satisfied.
+
+1. **Exact revision:** the PR head, tested commit, APK artifact and verifier report must all refer to the same commit/run. No stale artifact from an earlier run.
+2. **Automated validation:** Domain and Engine test suites pass; the complete Android build succeeds with warnings treated as errors; the Fire HD 10 source guard passes; the APK verifier passes on the produced APK.
+3. **Startup path review:** the actual app constructor, service-resolution chain, HomePage constructor, OnAppearing, native decor-view first-draw listener, and first visible paint have been reviewed at the tested head. No required startup step may depend on SAF, network access, optional add-ons, secondary-display discovery, or image decoding before Home can draw.
+4. **Legacy runtime review:** verify API 22 availability of every Android API used before/while first paint, ARMv7 native payloads, assembly-store/embedded managed assemblies, uncompressed native libraries, D8/desugaring choices, and package identity/signing behavior.
+5. **Render and memory review:** all image/cache worker entry points must begin off the UI/render thread; in-flight and retained image data must be bounded; memory-trim generations must reject stale results; native bitmap/image ownership and active-painter references must be safe.
+6. **Failure evidence:** inspect the complete relevant prior device traces and every failed current-head CI log. An unresolved startup boundary or unexplained test/build failure blocks installation.
+7. **Explicit confidence decision:** record which evidence materially raises the chance of a usable first Home screen, what remains unverified on physical hardware, and why another build is worth risking a test cycle.
+
+If any gate is incomplete, keep auditing source and tests. Do not ask the user to install simply to discover whether an unexamined code path works. Physical acceptance still begins with a cold launch and a responsive Home screen, then proceeds to setup, offline operation, SAF access, memory pressure, backup/restore and disposable-save edit/write/reopen checks.
