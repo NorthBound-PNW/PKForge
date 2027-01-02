@@ -116,3 +116,6 @@ When a saved reward theme becomes available, ColorThemeSetting must rebuild Home
 
 
 Before restoring a saved reward theme through App.ReloadForThemeAsync, ColorThemeSetting must await SetupWizard.OverAsync when setup is wanted, then re-read the preference. SetupWizard is an Activity overlay and must not be left holding a retired HomePage.
+
+
+The ColorThemeSetting source guard also verifies that PKForge.App.Views is explicitly imported for SetupWizard; do not rely on a nonexistent global using.

@@ -93,6 +93,8 @@ for marker in ("public static void Warm()", "_loadTask = Task.Run(() =>",
         problems.append(f"RewardGate: asynchronous snapshot/generation contract missing: {marker}")
 
 color_theme_setting = (APP / "Services" / "ColorThemeSetting.cs").read_text(encoding="utf-8")
+if "using PKForge.App.Views;" not in color_theme_setting:
+    problems.append("ColorThemeSetting: setup wizard namespace is not imported for the completion barrier")
 for marker in ("ColorTheme.Apply(ColorThemes.Default);", "RewardGate.Changed += ApplyAfterRewardLoad",
                "RewardGate.Warm();", "if (RewardGate.IsReady) ApplyAfterRewardLoad();",
                "MainThread.BeginInvokeOnMainThread", "if (SetupWizard.Wanted) await SetupWizard.OverAsync();",

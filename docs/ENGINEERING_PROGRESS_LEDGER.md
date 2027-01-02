@@ -183,3 +183,9 @@ undefined
 - SetupWizard attaches a native view directly to the Activity decor view and retains a HomePage reference. Replacing Window.Page while it is active could leave that overlay operating against a retired Home instance.
 - ColorThemeSetting.ApplyRewardThemeAsync now awaits SetupWizard.OverAsync before applying/reloading the saved reward theme, then re-reads the stored preference because setup may have chosen a different theme while the achievement snapshot was loading.
 - Added the setup-overlap condition to the Fire HD 10 source guard.
+
+
+## 2027-01-02 compile-safety correction: import the setup wizard namespace
+
+- The new setup-overlay completion barrier references SetupWizard from ColorThemeSetting, which is in a sibling namespace. The project has no global using for PKForge.App.Views, so an explicit using was added.
+- Added a source-guard check to catch removal of that import.

@@ -147,3 +147,6 @@ When the reward snapshot resolves, the saved theme is now applied through the sa
 ### Async reward theme restoration waits for first-run setup to finish
 
 SetupWizard is an Activity-window overlay and retains a HomePage reference. A theme restore that replaced Window.Page while setup was open could leave the overlay pointing at a retired Home page. ApplyRewardThemeAsync now waits for SetupWizard.OverAsync before applying the saved preference or rebuilding Home, then re-reads the preference in case the player chose a different theme during setup. This keeps the startup optimization from disrupting first-run onboarding.
+
+
+Compile-safety follow-up: ColorThemeSetting now explicitly imports PKForge.App.Views for SetupWizard; no project-wide global using supplied that sibling namespace.
