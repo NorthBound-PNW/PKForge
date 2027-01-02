@@ -110,3 +110,6 @@ ColorThemeSetting must check RewardGate.IsReady after Warm as well as subscribe 
 
 
 Home must retry RewardGate.Warm behind the real first-draw queue. This covers startup ordering in which the MAUI service provider is not available during App construction; the retry must schedule the achievement read on a worker and must not synchronously read the file.
+
+
+When a saved reward theme becomes available, ColorThemeSetting must rebuild Home through App.ReloadForThemeAsync after applying the resolved theme; MAUI controls capture theme token colors at construction. Skip the rebuild if the theme id is unchanged.

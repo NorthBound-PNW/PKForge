@@ -139,3 +139,6 @@ A call-order edge case is also covered: ColorThemeSetting subscribes before Warm
 
 
 The reward snapshot is also retried from Home's real first-draw queue. This covers the case where the MAUI service provider was not yet available during App construction: the first call returns without a store, and the deferred call resolves the singleton and starts the worker after Home has rendered.
+
+
+When the reward snapshot resolves, the saved theme is now applied through the same Home rebuild used by a player-initiated theme change. That matters because MAUI controls take their token colors at construction time; just changing ColorTheme.Current would be insufficient for controls already on screen. The rebuild happens only when the resolved theme differs from the current one.

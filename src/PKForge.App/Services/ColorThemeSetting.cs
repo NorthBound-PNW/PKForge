@@ -50,11 +50,28 @@ public static class ColorThemeSetting
         if (RewardGate.IsReady) ApplyAfterRewardLoad();
     }
 
-    private static void ApplyAfterRewardLoad() => MainThread.BeginInvokeOnMainThread(() =>
+    private static void ApplyAfterRewardLoad() =>
+        MainThread.BeginInvokeOnMainThread(() => _ = ApplyRewardThemeAsync());
+
+    private static async Task ApplyRewardThemeAsync()
     {
         var theme = ReadPreference();
-        ColorTheme.Apply(RewardGate.IsUnlocked(theme) ? theme : ColorThemes.Default);
-    });
+        var desired = RewardGate.IsUnlocked(theme) ? theme : ColorThemes.Default;
+        if (ColorTheme.Current.Id == desired.Id) return;
+
+        ColorTheme.Apply(desired);
+        if (Application.Current is not App app) return;
+        try
+        {
+            // MAUI controls capture token colors when Home is built. Reuse the same page rebuild
+            // as a player-initiated theme change once the achievement snapshot arrives.
+            await app.ReloadForThemeAsync();
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            AppLog.Warn("theme", $"The saved color scheme could not rebuild Home: {error.Message}");
+        }
+    }
 
     public static void Set(ColorTheme theme)
     {

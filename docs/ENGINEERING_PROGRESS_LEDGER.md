@@ -170,3 +170,9 @@ undefined
 - App constructor requests RewardGate.Warm for a persisted reward theme. If the MAUI service provider is not ready at that exact point, the store cannot yet be resolved and no worker can start.
 - Home now retries RewardGate.Warm behind the real first-draw gate. The call only resolves the lightweight singleton and schedules the store read on a worker; it never waits for the achievement file.
 - The source guard now requires the first-draw retry.
+
+
+## 2027-01-02 follow-up: rebuild Home after an earned reward theme is restored
+
+- MAUI controls capture theme token colors when Home is constructed. Changing ColorTheme.Current alone would update Skia painters on their next paint but could leave already-created MAUI controls in the temporary default palette.
+- When the background achievement snapshot completes, ColorThemeSetting now compares the desired theme to the current one, applies it, and reuses App.ReloadForThemeAsync to rebuild Home and its MAUI controls. It avoids a rebuild if the resolved theme is unchanged, and logs non-fatal rebuild failures.
