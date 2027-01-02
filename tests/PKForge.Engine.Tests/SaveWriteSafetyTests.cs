@@ -529,8 +529,8 @@ public sealed class SaveWriteSafetyTests
         Assert.Equal(0, access.Writes);
 
         identities.CompleteLoad();
-        var refusal = await Assert.ThrowsAsync<UnsafeSaveWriteException>(async () => await pending);
-        Assert.Contains("read only", refusal.Message, StringComparison.OrdinalIgnoreCase);
+        var refusal = await Assert.ThrowsAsync<UnsafeSaveWriteException>(() => pending);
+        Assert.Contains("Read-only", refusal.Message);
         Assert.Equal(0, access.Writes);
     }
 
