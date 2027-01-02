@@ -95,7 +95,8 @@ for marker in ("public static void Warm()", "_loadTask = Task.Run(() =>",
 color_theme_setting = (APP / "Services" / "ColorThemeSetting.cs").read_text(encoding="utf-8")
 for marker in ("ColorTheme.Apply(ColorThemes.Default);", "RewardGate.Changed += ApplyAfterRewardLoad",
                "RewardGate.Warm();", "if (RewardGate.IsReady) ApplyAfterRewardLoad();",
-               "MainThread.BeginInvokeOnMainThread", "await app.ReloadForThemeAsync()"):
+               "MainThread.BeginInvokeOnMainThread", "if (SetupWizard.Wanted) await SetupWizard.OverAsync();",
+               "await app.ReloadForThemeAsync()"):
     if marker not in color_theme_setting:
         problems.append(f"ColorThemeSetting: saved reward theme is not restored asynchronously: {marker}")
 

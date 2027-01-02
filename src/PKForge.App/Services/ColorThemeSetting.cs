@@ -55,6 +55,11 @@ public static class ColorThemeSetting
 
     private static async Task ApplyRewardThemeAsync()
     {
+        // SetupWizard is a native overlay attached to the Activity decor view, not a child of Home.
+        // Never replace Home while that overlay is holding its page: it would retain a retired Home.
+        if (SetupWizard.Wanted) await SetupWizard.OverAsync();
+
+        // Setup may have chosen a different theme while the achievement snapshot was loading.
         var theme = ReadPreference();
         var desired = RewardGate.IsUnlocked(theme) ? theme : ColorThemes.Default;
         if (ColorTheme.Current.Id == desired.Id) return;

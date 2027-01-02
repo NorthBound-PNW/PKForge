@@ -142,3 +142,8 @@ The reward snapshot is also retried from Home's real first-draw queue. This cove
 
 
 When the reward snapshot resolves, the saved theme is now applied through the same Home rebuild used by a player-initiated theme change. That matters because MAUI controls take their token colors at construction time; just changing ColorTheme.Current would be insufficient for controls already on screen. The rebuild happens only when the resolved theme differs from the current one.
+
+
+### Async reward theme restoration waits for first-run setup to finish
+
+SetupWizard is an Activity-window overlay and retains a HomePage reference. A theme restore that replaced Window.Page while setup was open could leave the overlay pointing at a retired Home page. ApplyRewardThemeAsync now waits for SetupWizard.OverAsync before applying the saved preference or rebuilding Home, then re-reads the preference in case the player chose a different theme during setup. This keeps the startup optimization from disrupting first-run onboarding.

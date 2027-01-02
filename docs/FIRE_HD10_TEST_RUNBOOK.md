@@ -113,3 +113,6 @@ Home must retry RewardGate.Warm behind the real first-draw queue. This covers st
 
 
 When a saved reward theme becomes available, ColorThemeSetting must rebuild Home through App.ReloadForThemeAsync after applying the resolved theme; MAUI controls capture theme token colors at construction. Skip the rebuild if the theme id is unchanged.
+
+
+Before restoring a saved reward theme through App.ReloadForThemeAsync, ColorThemeSetting must await SetupWizard.OverAsync when setup is wanted, then re-read the preference. SetupWizard is an Activity overlay and must not be left holding a retired HomePage.

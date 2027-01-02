@@ -176,3 +176,10 @@ undefined
 
 - MAUI controls capture theme token colors when Home is constructed. Changing ColorTheme.Current alone would update Skia painters on their next paint but could leave already-created MAUI controls in the temporary default palette.
 - When the background achievement snapshot completes, ColorThemeSetting now compares the desired theme to the current one, applies it, and reuses App.ReloadForThemeAsync to rebuild Home and its MAUI controls. It avoids a rebuild if the resolved theme is unchanged, and logs non-fatal rebuild failures.
+
+
+## 2027-01-02 follow-up: do not rebuild Home underneath the setup overlay
+
+- SetupWizard attaches a native view directly to the Activity decor view and retains a HomePage reference. Replacing Window.Page while it is active could leave that overlay operating against a retired Home instance.
+- ColorThemeSetting.ApplyRewardThemeAsync now awaits SetupWizard.OverAsync before applying/reloading the saved reward theme, then re-reads the stored preference because setup may have chosen a different theme while the achievement snapshot was loading.
+- Added the setup-overlap condition to the Fire HD 10 source guard.
