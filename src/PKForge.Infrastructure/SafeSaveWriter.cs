@@ -133,6 +133,12 @@ public sealed class SafeSaveWriter(
         ArgumentNullException.ThrowIfNull(original);
         cancellationToken.ThrowIfCancellationRequested();
 
+        // Identity loading is deliberately asynchronous so Home never waits on preferences.
+        // A user-initiated write must wait: otherwise a cold-start write could bypass a saved
+        // read-only lock or a persisted ROM-hack acceptance before the cache is populated.
+        if (identities is not null)
+            await identities.WhenLoaded.ConfigureAwait(false);
+
         var restoring = scope is { Unrestricted: true };
         // Going back takes off what the file holds now, which is what the restore point must keep.
         if (restoring)
