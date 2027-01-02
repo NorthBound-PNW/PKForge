@@ -320,3 +320,13 @@ undefined
 
 - MAUI 9 ended support on May 12, 2026; 9.0.120 is its final servicing release. The 9.0.120 branch pin is solely an isolation experiment based on a close MAUI 10 Android startup report, not a supportable production package baseline.
 - Do not merge this version pin into main or ship a production release from it. If it starts successfully, use that result to isolate the regression and then move to a supported MAUI 10 remediation. If it fails or cannot build cleanly, revert the package experiment rather than retaining unsupported framework dependencies.
+
+
+## 2027-01-02 — Run #138: MAUI 9 graph passed; compile surfaced MAUI 10 source APIs
+
+- Run #138 ([53271054701](https://github.com/NorthBound-PNW/PKForge/actions/runs/53271054701)) used exact head `e368e0f1c8cc4c273cb4ed5dd9e29860a1434ca5`. Restore succeeded. The actual graph was MAUI Controls, Build Tasks, Controls.Core, Controls.Xaml, Core, Essentials, Graphics and Resizetizer all at 9.0.120; Microsoft.Extensions Configuration, DI, Logging, Options and Primitives all resolved to 9.0.9.
+- All five package-graph verifier tests passed. Domain tests passed 2,696/2,696; Engine tests passed 3,113/3,113; Fire HD 10 source verifier passed.
+- Android compilation failed with 21 C# errors from source APIs introduced by MAUI 10: the new animation extension names ending in `Async`, and public visibility of `NavigatedFromEventArgs.NavigationType`. The old MAUI 9 methods exist and return the same `Task<bool>` completion result; the navigation event has the same internal reason property and includes Push, Pop, PopToRoot, and Remove values needed by PKForge.
+- Added MAUI 9-only animation wrappers, using the original 9.0.120 methods and preserving `Task<bool>`. Added a navigation adapter whose MAUI 9 branch reflects the existing internal property; its MAUI 10 branch uses the public property directly. The project defines `PKFORGE_MAUI9_COMPAT` only when `MauiVersion=9.0.120`. Three call sites now use the shared navigation classifier.
+- Added five source-compatibility regression tests and a CI step to run them after the restore graph guard. The adapter is for the diagnostic experiment only; it is not a startup fix or a supported production downgrade.
+- Run #138 failed at Android compilation, so no APK was produced, no APK verifier ran, and no device installation occurred. Run #131 remains the only installed diagnostic. No original PKForge, RetroArch or save data was touched.
