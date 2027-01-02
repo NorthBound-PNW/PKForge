@@ -119,3 +119,13 @@ Before restoring a saved reward theme through App.ReloadForThemeAsync, ColorThem
 
 
 The ColorThemeSetting source guard also verifies that PKForge.App.Views is explicitly imported for SetupWizard; do not rely on a nonexistent global using.
+
+
+### Source-guard extraction boundaries
+
+Source checks must isolate the method or property being evaluated rather than searching from a declaration to an earlier/later method elsewhere in the file. In particular:
+- ClockText's getter must be sliced before the following RequestClockRefresh helper; ReadClockText is expected inside that worker helper.
+- BackdropMonth must be sliced forward to the declaration immediately after its method. GridBackground is earlier in DsKit.cs and is not a valid end boundary.
+- SaveDial.SmallPicture's paint/request path must be checked separately from LoadSmallPictureAsync. The decoder is expected inside the latter's Task.Run lambda; only a decoder call in the request/paint path is a regression.
+
+These boundaries prevent the verifier from reporting correct background work as synchronous UI work.
