@@ -62,7 +62,7 @@ public abstract class BoxOverview : IPadPagingHandler
         // The mark beside the boxes only shows where they are: it is too thin to grab.
         _scroller = new TouchScroller(_canvas.Dispatcher, () => _scroll * Unit, ScrollTo, () => MostScroll * Unit, () => (_layout?.Viewport.Height ?? 1) * Unit,
             () => new SKRect(float.MaxValue, 0, float.MaxValue, 1), FingerTracker.Slop(), grabWidth: 0, Scrolls);
-        using (var padlock = SKBitmap.Decode(PksmIcons.GetPng("padlock", PksmIcons.White)))
+        using (var padlock = AppBitmapDecoder.Decode(PksmIcons.GetPng("padlock", PksmIcons.White)))
             if (padlock is not null) _padlock = SKImage.FromBitmap(padlock);
 
         var window = new Border
@@ -241,6 +241,11 @@ public abstract class BoxOverview : IPadPagingHandler
 
     // One image per icon cell of the sheet, cut once for the app's lifetime (a few hundred at most).
     private static readonly Dictionary<(SKBitmap, SKRectI), SKImage> Icons = [];
+
+    static BoxOverview() => ArtMemory.OnTrim(Icons, static () =>
+    {
+        lock (Icons) Icons.Clear();
+    });
 
     private static SKImage? CutIcon(SKBitmap sheet, SKRectI cell)
     {

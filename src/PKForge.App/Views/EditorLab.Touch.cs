@@ -529,7 +529,7 @@ internal static partial class EditorLab
                 var spot = new Spot(left, left + wide - Gap, _ => y, _ => y + pitch - Gap);
                 var has = ribbon.Value != 0;
                 b.A.Plate(spot.Shape, ribbon.ReadOnly ? Read : has ? DialPlate.Gloss : Pane);
-                if (Art(ribbon.Art) is { } art)
+                if (Art(ribbon.Art, a.Board.Arrived) is { } art)
                 {
                     using var dim = has ? null : new SKPaint { Color = SKColors.White.WithAlpha(0x82) };
                     var image = SpriteImages.Of(art);

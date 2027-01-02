@@ -1,0 +1,128 @@
+undefined
+
+### SpriteService low-memory generation fencing
+
+- The general SpriteService cache had a race not covered by the original memory-trim work: an in-flight sprite/ball/version/Showdown/BDSP decode could finish after Android reported memory pressure and insert its bitmap into the just-cleared cache. The cache now advances a generation on trim, and every asynchronous insertion checks that generation. Pre-trim results are disposed instead of retained. The separate Showdown icon-sheet cache is generation-fenced too, including waiter handling, so a pre-trim sheet cannot reappear after the trim callback.
+
+
+### Compiler follow-up (run 53217068302)
+
+- The first complete Android compile reached the app and reported seven errors: two missing imports for AppAssetImageCache, a stale boolean assignment to the now-atomic Home update flag, a missing Editor Lab touch redraw callback, one nullable Pokepark waiter-list result, and two obsolete picker launch fields. Each corresponding source site is corrected in the follow-up commit; the next current-head build must verify the fixes rather than relying on this diagnosis.
+
+
+### Pokepark stale-load native memory release
+
+- Generation-fenced Pokepark portrait/sheet loads previously prevented stale results from entering the cache but left rejected native bitmaps for finalization. The loaders now dispose only results that were never published to the cache, while continuing to drop cached references without disposing frames a painter may still hold.
+
+
+### Additional Bank art cache ownership
+
+- Bank wallpaper images and ChipItems item images were retained in static dictionaries without joining the global low-memory trim path. Both caches are now generation-fenced: trim clears cached references and wakes pending views; results from pre-trim workers are rejected and disposed rather than repopulating the caches.
+- ChipItems also now disposes its temporary decoded/reduced SKBitmap immediately after creating the cached SKImage. Results rejected because of trim dispose the never-published SKImage.
+- BoxOverview's per-cell Showdown icon subsets are keyed by the backing sheet SKBitmap, keeping the entire sheet reachable even after SpriteService clears its own reference. The subset map now clears on memory trim, releasing those sheet references.
+
+
+### Additional image-cache concurrency findings
+
+- DialPictures (Home/Save Dial game banners, logos and icons) used to read and write its shared dictionaries from both the UI thread and its background loader without a lock. The loader now uses a single gate, fans out all waiting redraws on the UI thread, and rejects/disposes results from before an Android memory trim.
+- EvolutionPictures previously used a HashSet for in-flight items, so a second screen asking for the same not-yet-loaded evolution item did not register its redraw callback. It now keeps a callback list per item, invokes every waiter on completion, and fences stale pre-trim images so they are not restored after clearing the cache.
+
+
+### Mystery Gift image cache lifecycle
+
+- Mystery Gift bundled flags/bow/egg, item images and game icons now participate in Android low-memory trimming. Item and game-icon caches have explicit capacities; all cache families use generations so pre-trim workers cannot reinsert stale images.
+- Item/game-image loaders retain every waiting redraw callback, not just the first consumer. The bundled-image getter can queue an asynchronous reload after memory trim.
+- Decoded/reduced item bitmaps and bundled image bitmaps are disposed immediately after their SKImage has retained the pixel reference; never-published stale SKImages are disposed on generation mismatch.
+
+
+### Additional cache and file-input hardening
+
+- GameIcons' shared 128px native-image dictionary was unbounded and did not participate in ArtMemory. It now has a 64-image FIFO cap, trim registration, and generation checks so images decoded before a trim are disposed rather than restored to the cache afterward.
+- ArtMemory now catches/logs an individual non-OOM cache-release failure and continues through the remaining keepers. A single bad cache can no longer prevent other native image caches from responding to Android memory pressure.
+- AppBitmapDecoder path input now opens a bounded FileStream and routes it through the same chunk-limited stream decoder. The byte limit is enforced during the actual read as well as on the initial file length, avoiding a file-size check/read race.
+
+
+### PKSM and picker first-use icon paths
+
+- PKSM icons were still synchronously opening packaged PNGs from PadMenu construction, CryButton/SymbolArt paint callbacks and LeanSheet.Emblem. Added a shared PKSM icon SKImage cache that runs the existing tint/PNG decode on a worker, keys by color-theme version, and invalidates active surfaces when complete.
+- AppAssetImageCache now supports worker-loaded files and generated/encoded images, retains every row's completion callback, and notifies those callers on the UI thread. Picker row file images can now use the same cache without blocking their paint callback.
+- PksmIcons' encoded PNG byte cache is the next trim boundary; this commit moves the primary rendered SKImage consumers off the synchronous byte loader while preserving fallback visuals during first load.
+
+
+### PKSM and picker first-use render paths
+
+- PadMenu now starts semantic PKSM icon loads on a worker and rebuilds its cached line when the corresponding image arrives. CryButton, SymbolArt and LeanSheet native emulator icons share the same worker cache.
+- PickerMenu row files now use the shared worker file decoder. The row model is evicted and rebuilt when the image is ready, including after a trim-invalidated load.
+- PksmIcons now holds its cache lock only for dictionary lookups/insertion, not package I/O or tinting; theme changes and memory trim advance its generation and clear encoded PNG bytes.
+
+
+### Active menu row image references
+
+- The shared cache could drop its dictionary reference while live PadMenu/PickerMenu row models still held the same SKImages. Both open menu types now register with ArtMemory: PadMenu clears semantic icon references and rebuilds them on the next paint; PickerMenu clears its per-item row map and lazily recreates visible rows.
+
+
+### Home stage and Save Dial editor image caches
+
+- Home save-cover images previously lived in a static, unsynchronized and unbounded dictionary while background workers wrote to it. They now use a 48-entry cache with a shared lock, load deduplication, callback fan-out and memory-trim generation fencing.
+- Save Dial ribbon thumbnails previously opened/decoded their file path synchronously from the render callback and remained in an unbounded static dictionary. They now load on a worker, cap at 48 entries, preserve their opaque source rectangle, notify the editor when ready, and discard/dispose results that finish after memory trim. The editor's cached action layer is dropped on trim so it cannot pin the old SKImage.
+- ArtMemory now protects the rest of the keeper loop even if writing its error log throws, and schedules a repaint after all trim callbacks have run.
+
+
+### Async cache bootstrap must start off the UI thread
+
+A method marked async is not automatically non-blocking at its call site: its body runs synchronously until the first incomplete await. AppAssetImageCache.Get previously passed an async delegate to its worker cache, but LoadAsync invoked that delegate directly from the caller. Because the initial OpenAppPackageFileAsync call may complete synchronously, packaged asset access could begin on the Skia render/UI thread. This has been corrected by placing invocation of the whole packaged-asset loader inside Task.Run.
+
+The same boundary existed in GameIcons.OfAsync: GameArt path resolution does synchronous file checks and can begin opening a packaged asset before its first await. Both overloads now start path resolution on a worker. HomeStageCoverCache also now starts its supplied loader on a worker, making its contract safe even if a future loader performs synchronous setup before yielding.
+
+The source guard now checks these three contracts. This reduces a concrete class of avoidable UI stalls; it does not establish that all app image decode paths or the tablet's full startup are now validated.
+
+
+### Home first-paint PKSM icon loading
+
+ChipArt.IconImage previously synchronously called PksmIcons.GetPng and AppBitmapDecoder.Decode inside a Skia painter. HomePage.StageTop requests the achievements icon from this method, putting packaged-asset access and PNG decoding on the first visible Home render path. The method now delegates to PksmIconImageCache, so a cache miss returns immediately, performs file I/O/decoding on a worker and invalidates weakly registered canvases after completion. The prior unbounded static dictionary has been removed in favor of AppAssetImageCache's bounded, trim-aware cache.
+
+This removes a concrete synchronous image-loading path from first paint. It does not prove the complete first frame or startup path works on the physical Fire HD 10.
+
+
+### AppAssetImageCache native-memory budget and decode concurrency
+
+The general image cache was previously capped at 128 entries but had no byte/pixel budget. The shared decoder allows up to 4,194,304 pixels (about 16 MiB at four bytes per pixel) per image, so count-only retention was not a safe bound for a 256 MiB large heap. AppAssetImageCache now has a 32 MiB retained-pixel budget, while keeping its 128-entry cap. It tracks each cached image's width × height × 4 bytes and evicts oldest references until both bounds hold; memory trim resets the accounting.
+
+The cache now also allows at most two of its image loaders/decoders at a time. All three entry types—packaged assets, file-backed art and generated/tinted images—acquire the same semaphore inside Task.Run and release it in finally. This bounds transient decoded-image concurrency for this cache and never makes a Skia paint callback wait for a worker slot. Other image-cache families are separate and retain their own memory/concurrency controls; this is not a global process-wide native-memory cap.
+
+
+### Game shelf: bound concurrent source-image decodes
+
+GameIcons.OfAllAsync can fan out across all detected saves. The output cache retains 128px thumbnails, but each worker first decodes the original image, which can be substantially larger. GameIcons now serializes source-image decode to one worker at a time; path lookup remains asynchronous, generation fencing and the 64-entry thumbnail cache remain in place. This controls transient bitmap concurrency for GameIcons specifically, not the whole app's native memory.
+
+
+### Battery indicator: synchronous Android binder call removed from first paint
+
+HomePage.StageTop drew BatteryGauge by calling PaintNow. PaintNow called Read(), which synchronously used Android Context.RegisterReceiver(null, ACTION_BATTERY_CHANGED). This is a system/binder call inside the Skia render callback, and the separate MAUI battery widget also read synchronously in its constructor and Loaded callback. BatteryGauge now maintains a tiny shared snapshot and coalesces refresh requests. All OS battery sampling runs in Task.Run; both the MAUI view and the Home painter draw only the cached snapshot. Completion asks ArtInvalidator to repaint the active surfaces. Until the first worker refresh completes, the icon shows the prior fallback of a full battery. This eliminates a concrete synchronous system call from the critical first-render path.
+
+
+### MAUI PKSM icon stream path
+
+Home creates six destination-card Image controls through PksmIcons.Icon. Their stream source previously used the synchronous ImageSource.FromStream overload, whose current MAUI implementation schedules the factory on a worker. To avoid depending on that framework implementation detail, PksmIcons.Source now uses the explicit async stream-factory overload and invokes GetPng inside Task.Run. This keeps the package open, BitmapFactory decode/tint and PNG encoding off the UI thread by application contract. The async factory returns a fresh IconStream per request.
+
+
+### Device clock and seasonal-month lookup on the first frame
+
+DeviceTime.ClockText previously called Android DateFormat.GetTimeFormat and Java Date formatting synchronously when its 5-second cache was cold. HomePage.StageTop accesses it from the first Skia paint, and StatusClock also calls it during construction. It now returns the last cached value immediately, coalesces formatting on Task.Run, stores the result and invalidates active surfaces on completion. The initial display may briefly show --:-- until this background operation completes; it no longer holds first paint.
+
+HomePage.StageGround also selected seasonal art by reading DeviceTime.LocalMonth through Android Calendar. On API 21–22 seasonal PNG art is intentionally unavailable, so that lookup could not change the visible fallback. DsChrome.BackdropMonth now returns a harmless placeholder month on those API levels and avoids the native calendar call altogether. API 23+ behavior remains unchanged.
+
+
+### Save identity store is no longer a splash-screen disk read
+
+App.CreateRoot explicitly resolves ISaveIdentityStore before it creates HomePage. Its constructor used to synchronously check and read save-identities.json and deserialize every saved customization. That optional metadata file is now loaded by a Task.Run worker after construction returns. Get is cache-only/non-blocking; if the first scan resolves before the file is ready, the store sends Changed for each imported document and SavePickerViewModel re-resolves the visible entry. Set waits for the worker load before its existing atomic persistence, so a quick first edit cannot rewrite the file without the user's other stored identities. The load-completion task is exposed for deterministic tests and callers.
+
+
+### Startup diagnostic logging no longer opens the private log file inline
+
+MauiProgram.CreateMauiApp calls AppLog.Install as its first action. Installing the unhandled-exception hooks is intentionally synchronous and remains so. The method's final startup Info line previously called the normal AppLog writer immediately, which creates the log directory and appends to pkforge.log before MAUI construction. Only that optional startup append now runs on Task.Run; crash handlers remain installed before it is queued. Normal log writes and crash-report writes retain their existing synchronous behavior.
+
+
+### Correction to the AppLog first-start change
+
+The first edit that moved the initial log append contained literal backslash-n characters inside a C# line comment, which commented out the following Task.Run statement as well. The previous source guard searched for a substring and therefore could accept the text inside the comment. The source now uses actual physical newlines and contains an executable Task.Run statement. The guard uses a line-anchored regex so only a real statement can satisfy it, and rejects the malformed literal sequence. This correction is unvalidated by CI until the exact new head is run.

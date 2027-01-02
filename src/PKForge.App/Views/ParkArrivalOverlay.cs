@@ -71,7 +71,7 @@ internal static class ParkArrivalOverlay
             async Task<SKBitmap> Layer(string name)
             {
                 await using var stream = await FileSystem.OpenAppPackageFileAsync($"pokepark/park/{name}.png").ConfigureAwait(false);
-                return SKBitmap.Decode(stream) ?? throw new InvalidDataException(name);
+                return AppBitmapDecoder.Decode(stream) ?? throw new InvalidDataException(name);
             }
             using var ground = await Layer("ground").ConfigureAwait(false);
             using var objects = await Layer("objects").ConfigureAwait(false);

@@ -36,10 +36,16 @@ public static class TouchMode
     {
         try
         {
-            var pads = (InputDevice.GetDeviceIds() ?? []).Select(InputDevice.GetDevice).OfType<InputDevice>()
+            PKForge.App.App.Trace("TouchMode.Guess InputDevice.GetDeviceIds enter");
+            var ids = InputDevice.GetDeviceIds() ?? [];
+            PKForge.App.App.Trace($"TouchMode.Guess InputDevice.GetDeviceIds done: {ids.Length}");
+            var pads = ids.Select(InputDevice.GetDevice).OfType<InputDevice>()
                 .Where(device => !device.IsVirtual && (device.Sources & InputSourceType.Gamepad) == InputSourceType.Gamepad).ToList();
             // Some handhelds wire their own buttons as a USB pad, which Android calls external.
-            return pads.Any(BuiltIn) || pads.Count > 0 && AndroidSecondaryDisplayHost.ByHandheldMaker ? PlayStyle.Handheld : PlayStyle.Touch;
+            var style = pads.Any(BuiltIn) || pads.Count > 0 && AndroidSecondaryDisplayHost.ByHandheldMaker
+                ? PlayStyle.Handheld : PlayStyle.Touch;
+            PKForge.App.App.Trace($"TouchMode.Guess done: pads={pads.Count}, style={style}");
+            return style;
         }
         catch (Java.Lang.Exception error)
         {
@@ -66,9 +72,12 @@ public static class TouchMode
 #if DIAGNOSTIC
         try
         {
+            PKForge.App.App.Trace("TouchMode getprop enter");
             using var asked = Java.Lang.Runtime.GetRuntime()?.Exec(["getprop", "debug.pkforge.touch"]);
             using var answer = new StreamReader(asked?.InputStream ?? Stream.Null);
-            return answer.ReadToEnd().Trim() switch { "1" => PlayStyle.Touch, "0" => PlayStyle.Handheld, _ => null };
+            var value = answer.ReadToEnd().Trim();
+            PKForge.App.App.Trace($"TouchMode getprop done: value={(value.Length == 0 ? "(unset)" : value)}");
+            return value switch { "1" => PlayStyle.Touch, "0" => PlayStyle.Handheld, _ => null };
         }
         catch (Exception error) when (error is IOException or Java.Lang.Exception) { return null; }
 #else

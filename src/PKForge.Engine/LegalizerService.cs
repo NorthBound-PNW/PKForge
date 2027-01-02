@@ -14,24 +14,35 @@ namespace PKForge.Engine;
 public sealed partial class LegalizerService : ILegalizerService
 {
     private static readonly object TrainerGenerationLock = EncounterSearch.Gate;
-    private readonly GameStrings _strings = GameInfo.GetStrings("en");
+    // Game strings are only needed by generation/legalization, not when the Home page creates its view models.
+    // Defer this sizable PKHeX data load until the first actual legalizer operation.
+    private static readonly Lazy<GameStrings> _strings = new(() => GameInfo.GetStrings("en"));
+    private static GameStrings Strings => _strings.Value;
     private readonly IGenerationOwnershipSettings? _ownershipSettings;
 
     public LegalizerService(IGenerationOwnershipSettings? ownershipSettings = null) =>
         _ownershipSettings = ownershipSettings;
 
-    static LegalizerService()
+    // AutoMod's global setup is deliberately deferred: the Home screen constructs this service
+    // through BoxBrowserViewModel, but it cannot generate or legalize anything until a save is open.
+    // Keep the same process-wide settings, and apply them once immediately before the first AutoMod run.
+    private static readonly Lazy<bool> AutoModConfiguration = new(() =>
     {
-        // Our AutoMod is source-built against the exact same Core revision, so the
-        // NuGet-version mismatch gate does not apply.
-        APILegality.EnableDevMode = true;
+        // Both assemblies are source-built from pinned submodules. Keep AutoMod's
+        // normal local Core-versus-plugin version check: development mode additionally
+        // compares this intentionally pinned Core against the latest upstream release,
+        // which would reject an otherwise compatible offline/source-built pair.
+        APILegality.EnableDevMode = false;
         // Auto-Legality reads "Level: 50" as a VGC export and makes the Pokémon level 100: here the
         // level asked (the wizard's, a random team's band, a pasted set's) is the level made.
         APILegality.ForceLevel100for50 = false;
         // Legends: Arceus has a Poké, a Great, an Ultra and a Heavy Ball of its own, under the same names:
         // without this the older ones are asked for there, refused, and another ball is given.
         LegalEdits.ReplaceBallPrefixLA = true;
-    }
+        return true;
+    });
+
+    private static void EnsureAutoModConfigured() => _ = AutoModConfiguration.Value;
 
     public GenerationOutcome Generate(ISaveEngineSession session, int box, int slot, GenerationRequest request)
     {
@@ -128,7 +139,7 @@ public sealed partial class LegalizerService : ILegalizerService
             : TrainerInfoExtensions.IsFromTrainerNoVersion(save, made) ? $"{GenerationOutcome.MadeLegal} It comes from {GameName(made.Version)}."
             : $"{GenerationOutcome.MadeLegal} Its trainer is the event's.";
         if (BallAsked(save, set) is not { } ball || IsIn(made, ball)) return told;
-        var (asked, given) = (A(_strings.balllist[(int)ball]), A(_strings.balllist[made.Ball]));
+        var (asked, given) = (A(Strings.balllist[(int)ball]), A(Strings.balllist[made.Ball]));
         // Impossible is only said of a ball no encounter allows: the other choices may be what stops it.
         return SourcesOf(save, made.Species, made.Form, ball) is null ? $"{told} It can't come in {asked}, so it's in {given}."
             : $"{told} PKForge couldn't make it in {asked}, so it's in {given}.";
@@ -239,12 +250,19 @@ public sealed partial class LegalizerService : ILegalizerService
         var analysis = new LegalityAnalysis(current);
         if (current.IsEgg || current.WasEgg)
         {
+            EnsureAutoModConfigured();
             lock (TrainerGenerationLock)
             using (new AutoModTrainerScope(save))
                 return save.Legalize(current.Clone(), analysis);
         }
         if (RegenerateAtOrigin(save, current, analysis, shinyKind) is { } atOrigin)
             return atOrigin;
+
+        // Repair uses AutoMod's source-built plugin just like generation does. Apply its
+        // pinned-project configuration before the first direct Legalize call; this keeps the
+        // normal Core-versus-plugin version check active rather than enabling development mode.
+        EnsureAutoModConfigured();
+
         // The analysis's best match for a broken caught Pokémon is often an egg (eggs fit any
         // PID): handing it over would put the egg first. Only a real catch leads the search.
         var lead = analysis.EncounterOriginal is IEncounterEgg ? null : analysis;
@@ -312,18 +330,26 @@ public sealed partial class LegalizerService : ILegalizerService
     {
         if (clock.Elapsed.TotalSeconds >= OriginSeconds) return null;
         var template = current.Clone();
-        var here = EncounterSearch.Find(template, save, moves,
-            e => e is not IEncounterEgg && e is ILocation l && l.Location == current.MetLocation
-                // Every letter of Unown has its own chamber: the others would all be rolled for nothing.
-                && !(e.Species == (int)Species.Unown && e.Form != current.Form && e.Form < 28), 32, current.Version);
-        if (older is not null) here.Insert(0, older);
+
+        // Try a known encounter from the Pokémon's older origin before scanning the
+        // current game's location. That scan can consume the whole bounded search window.
+        IEnumerable<IEncounterable> Candidates()
+        {
+            if (older is { } origin) yield return origin;
+            if (clock.Elapsed.TotalSeconds >= OriginSeconds) yield break;
+            foreach (var encounter in EncounterSearch.Find(template, save, moves,
+                e => e is not IEncounterEgg && e is ILocation l && l.Location == current.MetLocation
+                    // Every letter of Unown has its own chamber: the others would all be rolled for nothing.
+                    && !(e.Species == (int)Species.Unown && e.Form != current.Form && e.Form < 28), 32, current.Version))
+                yield return encounter;
+        }
         var criteria = new EncounterCriteria
         {
             Shiny = current.IsShiny ? shinyKind : Shiny.Never,
             Nature = current.Nature,
         };
         var gender = current.GetSaneGender();
-        foreach (var encounter in here)
+        foreach (var encounter in Candidates())
         {
             if (clock.Elapsed.TotalSeconds >= OriginSeconds) return null;
             PKM made;
@@ -544,7 +570,7 @@ public sealed partial class LegalizerService : ILegalizerService
         created.WriteDecryptedDataParty(data);
         var info = new BankEntryInfo(
             created.Species, created.Form, created.IsShiny,
-            created.IsNicknamed ? created.Nickname : _strings.specieslist[created.Species],
+            created.IsNicknamed ? created.Nickname : Strings.specieslist[created.Species],
             created.CurrentLevel, created.Format, "Generated", EntityBytes.FormatOf(created), created.HeldItem, EntitySprite.Traits(created));
         return new GeneratedEntity(data, info);
     }
@@ -567,7 +593,7 @@ public sealed partial class LegalizerService : ILegalizerService
                     ? new GenerationOutcome(true, $"Generated {placed}; storage is now full.")
                     : new GenerationOutcome(false, "No empty PC slots.");
 
-            var name = _strings.specieslist[Math.Clamp(id, 1, _strings.specieslist.Length - 1)];
+            var name = Strings.specieslist[Math.Clamp(id, 1, Strings.specieslist.Length - 1)];
             var outcome = GenerateFromShowdown(session, slot.Value.Box, slot.Value.Slot, name, false, OptionsFor(null));
             if (outcome.Success) placed++;
             onProgress?.Invoke(placed, species.Count);
@@ -648,7 +674,7 @@ public sealed partial class LegalizerService : ILegalizerService
         made = request;
         refusal = "";
         var form = hack.PkhexForm(request.Species, request.Form);
-        var name = GameInfo.GetStrings("en").specieslist.ElementAtOrDefault(request.Species) ?? $"#{request.Species}";
+        var name = Strings.specieslist.ElementAtOrDefault(request.Species) ?? $"#{request.Species}";
         if (form < 0 || BoundlessBlack2.BoundlessBlack2EngineSession.MakingGameFor(request.Species, form) is not { } game)
         {
             refusal = form < 0 && request.Form != 0
@@ -813,6 +839,9 @@ public sealed partial class LegalizerService : ILegalizerService
     private APILegality.AsyncLegalizationResult GenerateLegal(SaveEngineSession session, ShowdownSet set, GenerationOptions options,
         out bool evsLowered, out bool levelRaised, out bool nameLeftOut)
     {
+        // Configure global AutoMod defaults before AtLevelAsked can temporarily override
+        // ForceLevel100for50 for this particular generation request.
+        EnsureAutoModConfigured();
         // Neither side of the ocean can write the other's names in a Game Boy game: no Pokémon there can have this one.
         nameLeftOut = !CanWrite(session.SaveFile, set.Nickname);
         if (nameLeftOut)
@@ -921,7 +950,7 @@ public sealed partial class LegalizerService : ILegalizerService
     }
 
     /// <summary>Hisui's own Poké, Great, Ultra and Heavy Balls answer to the older ones' names.</summary>
-    private bool IsIn(PKM pk, Ball ball) => _strings.balllist[pk.Ball] == _strings.balllist[(int)ball];
+    private bool IsIn(PKM pk, Ball ball) => Strings.balllist[pk.Ball] == Strings.balllist[(int)ball];
 
     /// <summary>The games, and the kinds of encounters, a species can come from in a given ball.</summary>
     internal sealed record BallSources(IReadOnlyList<GameVersion> Games, IReadOnlyList<EncounterTypeGroup> Groups);
@@ -995,6 +1024,7 @@ public sealed partial class LegalizerService : ILegalizerService
 
     private APILegality.AsyncLegalizationResult GenerateLegal(SaveEngineSession session, ShowdownSet set, GenerationOptions options)
     {
+        EnsureAutoModConfigured();
         lock (TrainerGenerationLock)
         {
             var save = session.SaveFile;
@@ -1260,7 +1290,7 @@ public sealed partial class LegalizerService : ILegalizerService
     {
         if (version is GameVersion.GO) return "Pokémon GO";
         var index = (int)version;
-        var names = GameInfo.GetStrings("en").gamelist;
+        var names = Strings.gamelist;
         return index > 0 && index < names.Length && names[index].Length > 0 ? names[index] : version.ToString();
     }
 
@@ -1338,7 +1368,7 @@ public sealed partial class LegalizerService : ILegalizerService
     private string BuildShowdownText(GenerationRequest request, EntityContext context)
     {
         var text = new StringBuilder();
-        var speciesName = _strings.specieslist[request.Species];
+        var speciesName = Strings.specieslist[request.Species];
         // Showdown names spell the Nidoran pair with a suffix; the gender sign alone
         // misparses as the wrong sibling.
         if (request.Species is (int)PKHeX.Core.Species.NidoranM) speciesName = "Nidoran-M";
@@ -1347,7 +1377,7 @@ public sealed partial class LegalizerService : ILegalizerService
         {
             // "Rotom" + "-" + "Wash" => "Rotom-Wash"; the showdown parser matches form
             // names ignoring case and dash/space differences, so the display name works.
-            var forms = FormConverter.GetFormList((ushort)request.Species, _strings.Types, _strings.forms, context);
+            var forms = FormConverter.GetFormList((ushort)request.Species, Strings.Types, Strings.forms, context);
             if (request.Form < forms.Length && forms[request.Form].Length > 0)
                 speciesName = $"{speciesName}-{ShowdownParsing.GetShowdownFormName((ushort)request.Species, forms[request.Form])}";
         }
@@ -1356,16 +1386,16 @@ public sealed partial class LegalizerService : ILegalizerService
             text.AppendLine($"Level: {Math.Clamp(level, 1, 100)}");
         if (request.Shiny)
             text.AppendLine("Shiny: Yes");
-        if (request.Nature is { } nature && nature < _strings.natures.Length)
-            text.AppendLine($"{_strings.natures[nature]} Nature");
-        if (request.Ability is { } ability && ability < _strings.abilitylist.Length)
-            text.AppendLine($"Ability: {_strings.abilitylist[ability]}");
-        if (request.Ball is { } ball && ball < _strings.balllist.Length)
-            text.AppendLine($"Ball: {_strings.balllist[ball]}");
+        if (request.Nature is { } nature && nature < Strings.natures.Length)
+            text.AppendLine($"{Strings.natures[nature]} Nature");
+        if (request.Ability is { } ability && ability < Strings.abilitylist.Length)
+            text.AppendLine($"Ability: {Strings.abilitylist[ability]}");
+        if (request.Ball is { } ball && ball < Strings.balllist.Length)
+            text.AppendLine($"Ball: {Strings.balllist[ball]}");
         foreach (var move in request.Moves ?? [])
         {
-            if (move > 0 && move < _strings.movelist.Length)
-                text.AppendLine($"- {_strings.movelist[move]}");
+            if (move > 0 && move < Strings.movelist.Length)
+                text.AppendLine($"- {Strings.movelist[move]}");
         }
         return text.ToString();
     }

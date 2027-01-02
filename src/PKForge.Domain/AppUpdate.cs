@@ -23,6 +23,11 @@ public enum AppUpdateInstallResult
 /// <summary>Pure release-channel rules. Network and platform services stay in the app layer.</summary>
 public static class AppUpdateRules
 {
+    /// <summary>Diagnostic and debug package identifiers are not eligible for production release updates.</summary>
+    public static bool IsDiagnosticPackageName(string? packageName) =>
+        packageName?.EndsWith(".debug", StringComparison.OrdinalIgnoreCase) == true
+        || packageName?.StartsWith("org.pkforge.app.diag", StringComparison.OrdinalIgnoreCase) == true;
+
     /// <summary>Standard release tags are vMAJOR.MINOR.PATCH; build metadata is ignored.</summary>
     public static bool IsNewerVersion(string installed, string candidate)
     {

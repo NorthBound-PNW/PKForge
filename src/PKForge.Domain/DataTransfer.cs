@@ -24,7 +24,7 @@ public sealed record DataArchiveManifest(
 public sealed class DataArchiveException(string reason) : Exception(reason);
 
 /// <summary>
-/// Rules for moving PKForge's data to another device: which preferences belong to this
+/// Rules for backing up/restoring PKForge's data or moving it to another device: which preferences belong to this
 /// device only, and which linked folders must be linked again there (an Android folder
 /// grant never travels with a file).
 /// </summary>

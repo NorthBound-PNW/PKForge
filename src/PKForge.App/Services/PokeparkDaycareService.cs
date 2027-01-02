@@ -55,7 +55,7 @@ public sealed class PokeparkDaycareService(PokeparkService park, IBankService ba
         if (state.Stays.Any(s => s.ResidentId == mon.Id)) return $"{mon.Name} is already at the daycare.";
         if (state.Stays.Length >= Capacity) return $"The daycare is full: Blissey can look after {Capacity} at a time.";
         var source = park.SourceOf(mon);
-        Save(state with { Stays = [.. state.Stays, new ParkStay(mon.Id, DateTimeOffset.Now, source is null ? null : Fingerprint(source.Data))] });
+        Save(state with { Stays = [.. state.Stays, new ParkStay(mon.Id, DateTimeOffset.UtcNow, source is null ? null : Fingerprint(source.Data))] });
         var rules = source is null ? null : ParkDaycareService.RulesFor(source.Data, source.Format);
         var note = rules switch
         {
@@ -71,7 +71,7 @@ public sealed class PokeparkDaycareService(PokeparkService park, IBankService ba
     public (TimeSpan Time, ParkDaycareGrowth? Growth) Progress(ParkPokemon mon)
     {
         if (Load().Stays.FirstOrDefault(s => s.ResidentId == mon.Id) is not { } stay) return (TimeSpan.Zero, null);
-        var time = DateTimeOffset.Now - stay.Since;
+        var time = DateTimeOffset.UtcNow - stay.Since;
         var source = park.SourceOf(mon);
         return (time, source is null ? null : ParkDaycareService.Preview(source.Data, source.Format, Exp(time)));
     }
@@ -81,7 +81,7 @@ public sealed class PokeparkDaycareService(PokeparkService park, IBankService ba
     {
         var state = Load();
         if (state.Stays.FirstOrDefault(s => s.ResidentId == mon.Id) is not { } stay) return $"{mon.Name} is not at the daycare.";
-        var time = DateTimeOffset.Now - stay.Since;
+        var time = DateTimeOffset.UtcNow - stay.Since;
         var stayed = Duration(time);
         var (message, keep) = await GrowAsync(mon, stay, Exp(time), stayed);
         if (keep) return message;

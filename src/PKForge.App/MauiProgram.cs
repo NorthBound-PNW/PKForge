@@ -24,17 +24,21 @@ public static class MauiProgram
         Views.PixelButtons.Register();
         Views.InPlaceTyping.Register();
 #endif
-        // The artist's egg frames, read from the package the first time a painter asks for one.
-        PKForge.Chrome.EggSprite.Load = frame =>
+        // Shared image normalization must use the platform-safe Android decoder too.
+        PKForge.Chrome.GameArtPaint.ImageDecoder = bytes => AppBitmapDecoder.Decode(bytes);
+        // Egg frames are requested from many paint callbacks. Load them asynchronously and repaint
+        // active Skia surfaces when the requested frame becomes available.
+        PKForge.Chrome.EggSprite.LoadAsync = async frame =>
         {
             try
             {
-                using var stream = FileSystem.OpenAppPackageFileAsync($"ui/egg/egg-{frame}.png").GetAwaiter().GetResult();
-                using var bitmap = SkiaSharp.SKBitmap.Decode(stream);
+                await using var stream = await FileSystem.OpenAppPackageFileAsync($"ui/egg/egg-{frame}.png").ConfigureAwait(false);
+                using var bitmap = AppBitmapDecoder.Decode(stream, maxPixels: 4096);
                 return bitmap is null ? null : SkiaSharp.SKImage.FromBitmap(bitmap);
             }
-            catch (Exception) { return null; } // a missing frame draws nothing
+            catch (Exception error) when (error is not OutOfMemoryException) { return null; }
         };
+        PKForge.Chrome.EggSprite.FrameLoaded += ArtInvalidator.InvalidateAll;
         builder.UseMauiApp<App>().UseSkiaSharp()
             .ConfigureFonts(fonts =>
             {

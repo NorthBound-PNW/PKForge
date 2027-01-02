@@ -18,8 +18,23 @@ public static class PksmIcons
     private static readonly Dictionary<string, byte[]> Png = new(StringComparer.Ordinal);
     private static readonly object Gate = new();
 
+    private static int _generation;
+
     // Cyan and dark icons are tinted with theme colors: a new theme starts a new cache.
-    static PksmIcons() => ColorTheme.Changed += () => { lock (Gate) Png.Clear(); };
+    static PksmIcons()
+    {
+        ColorTheme.Changed += TrimPng;
+        ArtMemory.OnTrim(Png, TrimPng);
+    }
+
+    private static void TrimPng()
+    {
+        lock (Gate)
+        {
+            _generation++;
+            Png.Clear();
+        }
+    }
 
     // Official Gen VIII status sprites sourced from Bulbagarden Archives. Kept inline
     // because these tiny indexed PNGs are exact game art, not recolorable PKSM glyphs.
@@ -47,45 +62,54 @@ public static class PksmIcons
     /// <summary>Decodes a bundled icon, tinted, as PNG bytes (cached). Safe to call from any thread.</summary>
     public static byte[] GetPng(string name, string tint = Indigo)
     {
+        var key = $"{name}|{tint}";
+        int generation;
         lock (Gate)
         {
-            var key = $"{name}|{tint}";
             if (Png.TryGetValue(key, out var cached)) return cached;
+            generation = _generation;
+        }
 
-            byte[] raw;
-            if (name is "pokerus-infected" or "pokerus-cured")
-            {
-                raw = Convert.FromBase64String(name == "pokerus-infected" ? PokerusInfectedPng : PokerusCuredPng);
-            }
-            else
-            {
-                var file = Asset(name);
-                using var stream = FileSystem.OpenAppPackageFileAsync($"ui/pksm/{file}").GetAwaiter().GetResult();
-                using var ms = new MemoryStream();
-                stream.CopyTo(ms);
-                raw = ms.ToArray();
-            }
+        byte[] raw;
+        if (name is "pokerus-infected" or "pokerus-cured")
+        {
+            raw = Convert.FromBase64String(name == "pokerus-infected" ? PokerusInfectedPng : PokerusCuredPng);
+        }
+        else
+        {
+            var file = Asset(name);
+            using var stream = FileSystem.OpenAppPackageFileAsync($"ui/pksm/{file}").GetAwaiter().GetResult();
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            raw = ms.ToArray();
+        }
 
-            var color = tint switch
-            {
-                Periwinkle => (SKColor?)null, // native
-                Native => (SKColor?)null,
-                White => SKColors.White,
-                Ink => Pksm.PanelWhite,
-                Dark => Pksm.LogoVoid,
-                Bad => UiTokens.Bad.ToSKColor(),
-                Cyan => Pksm.LogoCyan,
-                _ => Pksm.LogoCyan,
-            };
+        var color = tint switch
+        {
+            Periwinkle => (SKColor?)null,
+            Native => (SKColor?)null,
+            White => SKColors.White,
+            Ink => Pksm.PanelWhite,
+            Dark => Pksm.LogoVoid,
+            Bad => UiTokens.Bad.ToSKColor(),
+            Cyan => Pksm.LogoCyan,
+            _ => Pksm.LogoCyan,
+        };
 
-            byte[] result;
-            if (color is null)
+        byte[] result;
+        if (color is null)
+        {
+            result = raw;
+        }
+        else
+        {
+            using var bmp = AppBitmapDecoder.Decode(raw);
+            if (bmp is null)
             {
                 result = raw;
             }
             else
             {
-                using var bmp = SKBitmap.Decode(raw);
                 using var canvas = new SKCanvas(bmp);
                 using var paint = new SKPaint { Color = color.Value, BlendMode = SKBlendMode.SrcIn };
                 canvas.DrawRect(0, 0, bmp.Width, bmp.Height, paint);
@@ -93,15 +117,29 @@ public static class PksmIcons
                 using var data = img.Encode(SKEncodedImageFormat.Png, 100);
                 result = data.ToArray();
             }
-
-            Png[key] = result;
-            return result;
         }
+
+        lock (Gate)
+        {
+            if (generation == _generation)
+            {
+                if (Png.TryGetValue(key, out var cached)) return cached;
+                Png[key] = result;
+            }
+        }
+        return result;
     }
 
-    /// <summary>A tinted icon as a MAUI image source.</summary>
-    public static ImageSource Source(string name, string tint = Indigo)
-        => IconStream.Source(() => GetPng(name, tint));
+    /// <summary>
+    /// A tinted icon as a MAUI image source. Package I/O and tint/PNG encoding are explicitly
+    /// scheduled off the UI thread; the async factory returns a fresh stream for each request.
+    /// </summary>
+    public static ImageSource Source(string name, string tint = Indigo) =>
+        ImageSource.FromStream(async cancellationToken =>
+        {
+            var bytes = await Task.Run(() => GetPng(name, tint), cancellationToken).ConfigureAwait(false);
+            return new IconStream(bytes);
+        });
 
     /// <summary>A ready icon view at a given display size (nearest-neighbor crispness comes from the pixel art itself).</summary>
     public static Image Icon(string name, double size = 28, string tint = Indigo)

@@ -84,7 +84,7 @@ public partial class SaveLibraryViewModel(
             .Where(point => point.DocumentId is not null && SaveLibrary.IsSnapshot(point.ChangeDescription))
             .GroupBy(point => point.DocumentId!)
             .ToDictionary(group => group.Key, group => group.Count());
-        var entries = SaveLibrary.Build([.. picker.Saves, .. picker.HiddenSaves], DateTimeOffset.Now, SaveDescriptions.EmulatorName);
+        var entries = SaveLibrary.Build([.. picker.Saves, .. picker.HiddenSaves], global::PKForge.App.Services.DeviceTime.LocalDateTimeOffset, SaveDescriptions.EmulatorName);
         _all = [.. entries.Select(entry => new SaveLibraryRow(entry, snapshots.GetValueOrDefault(entry.Save.DocumentId)))];
 
         // Only the filters that have something to show, so no chip leads to an empty list.

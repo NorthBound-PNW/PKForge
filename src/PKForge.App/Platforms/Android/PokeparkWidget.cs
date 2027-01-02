@@ -107,7 +107,7 @@ public static class PokeparkWidgetPublisher
             residents.Add(new(mon.Id, mon.Name, mon.Species, mon.Form, mon.Shiny, file, clips is null ? null : live, clips,
                 clips is null ? 1 : walking.GetScale(mon.Species, mon.Form, mon.Shiny)));
         }
-        return (new ParkWidgetSnapshot([.. residents], moments, DateTimeOffset.Now), sprites);
+        return (new ParkWidgetSnapshot([.. residents], moments, DateTimeOffset.UtcNow), sprites);
     }
 
     /// <summary>The resident's PMD walk, idle, sit and sleep frames cut into its living-park sheet (PNG, into <paramref name="sprites"/>).</summary>
@@ -234,7 +234,7 @@ public sealed class PokeparkWidgetProvider : AppWidgetProvider
             {
                 Update(context, appWidgetManager, appWidgetIds, quick: true);
                 var snapshot = PokeparkWidgetPublisher.Read(context);
-                if (snapshot is null || DateTimeOffset.Now - snapshot.WrittenAt > Stale)
+                if (snapshot is null || DateTimeOffset.UtcNow - snapshot.WrittenAt > Stale)
                     await PokeparkWidgetPublisher.RefreshAsync(TimeSpan.FromSeconds(6)).ConfigureAwait(false);
                 else
                     await Task.Delay(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
@@ -321,7 +321,7 @@ public sealed class PokeparkWidgetProvider : AppWidgetProvider
         // host that photographs the widget once keeps that picture.
         var view = snapshot is null || quick && snapshot.Residents.Length == 0
             ? ParkWidget.Neutral(size, sceneW, sceneH)
-            : ParkWidget.Compose(snapshot, size, sceneW, sceneH, DateTime.Now);
+            : ParkWidget.Compose(snapshot, size, sceneW, sceneH, DeviceTime.LocalDateTime);
 
         using var painted = ParkWidgetPaint.Render(view, step, Sprite, WidgetFont.Face(context));
         using var placed = fit.Fills ? null : HomeWidgetPaint.InTile(painted, tileW, tileH);
@@ -345,7 +345,7 @@ public sealed class PokeparkWidgetProvider : AppWidgetProvider
             var path = System.IO.Path.Combine(PokeparkWidgetPublisher.Folder(context), System.IO.Path.GetFileName(name));
             SKBitmap? loaded = null;
             lock (PokeparkWidgetPublisher.FileLock)
-                if (File.Exists(path)) loaded = SKBitmap.Decode(path);
+                if (File.Exists(path)) loaded = AppBitmapDecoder.Decode(path);
             return sprites[name] = loaded;
         }
     }

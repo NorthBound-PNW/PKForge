@@ -6,7 +6,7 @@ using PKForge.Infrastructure;
 namespace PKForge.App.Services;
 
 /// <summary>
-/// The app side of moving PKForge's data to another device: reads and writes every stored
+/// The app side of backing up and restoring PKForge's data on this device or moving it elsewhere: reads and writes every stored
 /// preference with its exact type, builds the archive, keeps a safety archive before an
 /// import, and remembers the folders to link again.
 /// </summary>
@@ -76,7 +76,7 @@ public static class AppDataTransfer
     /// <summary>An archive in the cache, for the share sheet.</summary>
     public static string ExportForSharing()
     {
-        var path = Path.Combine(FileSystem.CacheDirectory, "export", $"pkforge-data-{DateTime.Now:yyyyMMdd-HHmm}.zip");
+        var path = Path.Combine(FileSystem.CacheDirectory, "export", $"pkforge-data-{DeviceTime.LocalDateTime:yyyyMMdd-HHmm}.zip");
         foreach (var old in Directory.Exists(Path.GetDirectoryName(path)) ? Directory.GetFiles(Path.GetDirectoryName(path)!) : [])
             File.Delete(old);
         ExportTo(path);
@@ -86,7 +86,7 @@ public static class AppDataTransfer
     /// <summary>Saves everything here before an import; the newest few are kept.</summary>
     public static string WriteSafetyArchive()
     {
-        var path = Path.Combine(SafetyFolder, $"before-import-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
+        var path = Path.Combine(SafetyFolder, $"before-import-{DeviceTime.LocalDateTime:yyyyMMdd-HHmmss}.zip");
         ExportTo(path);
         foreach (var old in Directory.GetFiles(SafetyFolder, "before-import-*.zip").OrderDescending(StringComparer.Ordinal).Skip(SafetyArchivesKept))
             File.Delete(old);

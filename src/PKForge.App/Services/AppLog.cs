@@ -61,7 +61,9 @@ public static class AppLog
         var previous = Java.Lang.Thread.DefaultUncaughtExceptionHandler;
         Java.Lang.Thread.DefaultUncaughtExceptionHandler = new JavaCrashHandler(previous);
 #endif
-        Info("app", $"Started · {DeviceSummary()}");
+        // Handler installation must be immediate, but opening/appending the private log file
+        // is optional startup work and must not hold MAUI construction.
+        _ = Task.Run(() => Info("app", $"Started · {DeviceSummary()}"));
     }
 
     /// <summary>Crash reports from earlier runs that the player has not been told about yet.</summary>
@@ -79,7 +81,7 @@ public static class AppLog
     public static void MarkCrashesSeen()
     {
         foreach (var crash in UnseenCrashes())
-            TryIo(() => File.WriteAllText(crash + ".seen", DateTimeOffset.Now.ToString("O")));
+            TryIo(() => File.WriteAllText(crash + ".seen", DateTimeOffset.UtcNow.ToString("O")));
     }
 
     /// <summary>
@@ -88,7 +90,7 @@ public static class AppLog
     /// </summary>
     public static string BuildShareArchive(IReadOnlyDictionary<string, string> extras)
     {
-        var path = Path.Combine(FileSystem.CacheDirectory, $"pkforge-logs-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
+        var path = Path.Combine(FileSystem.CacheDirectory, $"pkforge-logs-{DateTime.UtcNow:yyyyMMdd-HHmmss}.zip");
         lock (Gate)
         {
             using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
@@ -112,7 +114,7 @@ public static class AppLog
 
     private static void Write(string level, string area, string message)
     {
-        var line = $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss.fff zzz} {level,-5} [{area}] {message}";
+        var line = $"{DateTimeOffset.UtcNow:yyyy-MM-dd HH:mm:ss.fff zzz} {level,-5} [{area}] {message}";
 #if ANDROID
         if (level == "ERROR") Android.Util.Log.Error("PKForge", line);
         else Android.Util.Log.Info("PKForge", line);
@@ -139,7 +141,7 @@ public static class AppLog
             {
                 Directory.CreateDirectory(Folder);
                 var report = new StringBuilder()
-                    .AppendLine($"PKForge crash report · {DateTimeOffset.Now:O}")
+                    .AppendLine($"PKForge crash report · {DateTimeOffset.UtcNow:O}")
                     .AppendLine(kind)
                     .AppendLine()
                     .AppendLine(DeviceDetails())
@@ -148,7 +150,7 @@ public static class AppLog
                     .AppendLine()
                     .AppendLine("── Recent activity ──");
                 foreach (var line in Tail) report.AppendLine(line);
-                File.WriteAllText(Path.Combine(Folder, $"crash-{DateTime.Now:yyyyMMdd-HHmmss-fff}.txt"), report.ToString());
+                File.WriteAllText(Path.Combine(Folder, $"crash-{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}.txt"), report.ToString());
                 foreach (var old in Directory.EnumerateFiles(Folder, "crash-*.txt").Order().SkipLast(MaxCrashReports))
                 {
                     File.Delete(old);

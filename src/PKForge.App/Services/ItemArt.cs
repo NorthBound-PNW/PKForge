@@ -1,3 +1,4 @@
+using Microsoft.Maui.Networking;
 using PKForge.Domain;
 
 namespace PKForge.App.Services;
@@ -40,12 +41,22 @@ public static class ItemArt
         var miss = cache + ".miss";
         if (File.Exists(cache)) return cache;
         if (IsFreshMiss(miss) || Environment.TickCount64 < Interlocked.Read(ref _offlineUntil)) return null;
+        if (!HasInternet())
+        {
+            Interlocked.Exchange(ref _offlineUntil, Environment.TickCount64 + 60_000);
+            return null;
+        }
 
         await Gate.WaitAsync().ConfigureAwait(false);
         try
         {
             if (File.Exists(cache)) return cache;
             if (Environment.TickCount64 < Interlocked.Read(ref _offlineUntil)) return null;
+            if (!HasInternet())
+            {
+                Interlocked.Exchange(ref _offlineUntil, Environment.TickCount64 + 60_000);
+                return null;
+            }
             Directory.CreateDirectory(directory);
             var bytes = await Http.GetByteArrayAsync(SpritePack.ItemUrl(slug)).ConfigureAwait(false);
             var partial = cache + ".part";
@@ -72,6 +83,12 @@ public static class ItemArt
         {
             Gate.Release();
         }
+    }
+
+    private static bool HasInternet()
+    {
+        try { return Connectivity.Current.NetworkAccess is NetworkAccess.Internet or NetworkAccess.ConstrainedInternet; }
+        catch { return false; }
     }
 
     private static bool IsFreshMiss(string miss)
@@ -142,7 +159,7 @@ public static class ItemArt
         System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(ihdr.Slice(4, 4), (uint)height);
         ihdr[8] = 8; ihdr[9] = 6; // 8-bit RGBA
         WriteChunk(output, "IHDR"u8, ihdr.ToArray());
-        WriteChunk(output, "IDAT"u8, Deflate(raw));
+        WriteChunk(output, "IDAT"u8, CompressZlib(raw));
         WriteChunk(output, "IEND"u8, []);
         return output.ToArray();
     }
@@ -170,11 +187,12 @@ public static class ItemArt
         return crc;
     }
 
-    private static byte[] Deflate(byte[] raw)
+    private static byte[] CompressZlib(byte[] raw)
     {
+        // PNG IDAT payloads are zlib streams (RFC 1950), which wrap DEFLATE (RFC 1951).
         using var zipped = new MemoryStream();
-        using (var deflate = new System.IO.Compression.DeflateStream(zipped, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
-            deflate.Write(raw);
+        using (var compressor = new System.IO.Compression.ZLibStream(zipped, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+            compressor.Write(raw);
         return zipped.ToArray();
     }
 }

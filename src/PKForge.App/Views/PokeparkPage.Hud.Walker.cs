@@ -653,7 +653,7 @@ public sealed partial class PokeparkPage
                 SKImage Load(string name)
                 {
                     using var stream = FileSystem.OpenAppPackageFileAsync($"{WalkerDevice.Folder}/{name}").GetAwaiter().GetResult();
-                    using var bitmap = SKBitmap.Decode(stream) ?? throw new InvalidDataException(name);
+                    using var bitmap = AppBitmapDecoder.Decode(stream) ?? throw new InvalidDataException(name);
                     loaded.Add(SKImage.FromBitmap(bitmap));
                     return loaded[^1];
                 }

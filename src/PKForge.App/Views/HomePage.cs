@@ -31,11 +31,13 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
 
     public HomePage(SavePickerViewModel viewModel)
     {
+        App.Trace("HomePage constructor enter");
         _viewModel = viewModel;
         BindingContext = viewModel;
         Title = "PKForge";
         BackgroundColor = UiTokens.Housing;
         NavigationPage.SetHasNavigationBar(this, false);
+        App.Trace("HomePage basic properties set");
 
         // GAMES section: the cartridge shelf (reused), labelled DS-style.
         var gamesLabel = new Label
@@ -67,10 +69,18 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
             TextColor = UiTokens.InkSoft, VerticalOptions = LayoutOptions.Center,
         };
         var gamesTitle = new HorizontalStackLayout { Spacing = 12, VerticalOptions = LayoutOptions.Center, Children = { gamesLabel, _shelfCount } };
+        App.Trace("HomePage game labels built");
+        App.Trace("HomePage building filter and restore controls");
         // − opens the filter: its key sits on the button instead of in the legend.
+        App.Trace("HomePage filter GlyphKey enter");
         var filterKey = Kit.GlyphKey("-", () => ShowFilterMenuAsync().Observe("home", ReportError));
+        App.Trace("HomePage filter GlyphKey done");
+        App.Trace("HomePage restore GlyphKey enter");
         var pointsKey = Kit.GlyphKey("R", () => PushRestorePointsAsync().Observe("home", ReportError));
+        App.Trace("HomePage restore GlyphKey done");
+        App.Trace("HomePage Restore points tab enter");
         var pointsChip = Kit.Tab("Restore points");
+        App.Trace("HomePage Restore points tab done");
         pointsChip.Content = new Label
         {
             Text = "Restore points", FontFamily = DsChrome.PixelFont, FontSize = filterCaption.FontSize,
@@ -81,12 +91,15 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
         var pointsTap = new TapGestureRecognizer();
         pointsTap.Tapped += (_, _) => PushRestorePointsAsync().Observe("home", ReportError);
         pointsChip.GestureRecognizers.Add(pointsTap);
+        App.Trace("HomePage filter and restore controls built");
+        App.Trace("HomePage building header row");
         var headerRow = new Grid
         {
             ColumnSpacing = 10,
             ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto)],
             Children = { gamesTitle, BuildAchievementsButton(), _achievementsNews, filterKey, filterChip, pointsKey, pointsChip },
         };
+        App.Trace("HomePage header row built");
         Grid.SetColumn(pointsKey, 4);
         Grid.SetColumn(pointsChip, 5);
         Grid.SetColumn(_achievementsButton, 1);
@@ -98,7 +111,12 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
             Spacing = 12,
             VerticalOptions = LayoutOptions.Center,
         };
-        if (!TouchMode.On) BindableLayout.SetItemsSource(_shelfItems, _viewModel.Groups);
+        App.Trace("HomePage touch-mode read enter");
+        var touchMode = TouchMode.On;
+        App.Trace($"HomePage touch-mode read done: touch={touchMode}");
+        App.Trace($"HomePage shelf bind enter: groups={_viewModel.Groups.Count}, touch={touchMode}");
+        if (!touchMode) BindableLayout.SetItemsSource(_shelfItems, _viewModel.Groups);
+        App.Trace("HomePage shelf bind done");
         BindableLayout.SetItemTemplate(_shelfItems, new DataTemplate(BuildCartridgeTile));
         _shelf = new ScrollView
         {
@@ -125,6 +143,7 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
             Children = { headerRow, _shelf, _shelfLeft, _shelfRight },
         };
         (_shelfArea, _headerRow) = (shelfArea, headerRow);
+        App.Trace("HomePage shelf area built");
         Grid.SetRow(_shelf, 1);
         Grid.SetRow(_shelfLeft, 1);
         Grid.SetRow(_shelfRight, 1);
@@ -148,6 +167,7 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
         var settings = new DsCard("settings", "Settings") { Tapped = () => ShowSettingsAsync().Observe("home", ReportError) };
         settings.ShowKey("+");
         _cards = [bank, saves, autopilot, park, events, settings];
+        App.Trace("HomePage destination cards built");
         foreach (var card in _cards) BlockNativeFocus(card);
         var cards = new Grid
         {
@@ -168,8 +188,13 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
         };
         Grid.SetRow(cards, 1);
         _placesRow = cards;
-        var bodyHost = new Grid { Children = { DsChrome.GridBackground(scene: true), body } };
+        App.Trace("HomePage body built");
+        App.Trace("HomePage grid background enter");
+        var gridBackground = DsChrome.GridBackground(scene: true);
+        App.Trace("HomePage grid background done");
+        var bodyHost = new Grid { Children = { gridBackground, body } };
 
+        App.Trace("HomePage footer enter");
         var footer = DsChrome.Footer(
             ("A", "Open", () => OnPadButton(PadButton.A)),
             // The cartridge's card: X on the pad, a hold by touch.
@@ -179,13 +204,20 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
             }),
             // − (Filter), R (Restore points) and + (Settings) show their key on the button they open.
             ("Y", "Add games", () => ShowLinkMenuAsync().Observe("home", ReportError)));
+        App.Trace("HomePage footer built");
 
-
+        App.Trace("HomePage title bar enter");
+        var titleBar = DsChrome.TitleBar();
+        App.Trace("HomePage title bar done");
+        App.Trace("HomePage status strip enter");
+        var statusStrip = DsChrome.StatusStripWithClock("PKForge");
+        App.Trace("HomePage status strip done");
         var root = new Grid
         {
             RowDefinitions = [new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto)],
-            Children = { DsChrome.TitleBar(), DsChrome.StatusStripWithClock("PKForge"), bodyHost, footer },
+            Children = { titleBar, statusStrip, bodyHost, footer },
         };
+        App.Trace("HomePage root built");
         Grid.SetRow((View)root.Children[1], 1);
         Grid.SetRow(bodyHost, 2);
         Grid.SetRow(footer, 3);
@@ -193,8 +225,11 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
         _padHome = root;
         _hostGrid = new Grid { Children = { root } };
         _hostGrid.Add(_toast);
+        App.Trace("HomePage assigning content");
         Content = _hostGrid;
+        App.Trace("HomePage content assigned; dressing");
         Dress();
+        App.Trace("HomePage Dress returned");
     }
 
     // Home's own messages ("HaX mode is ON.", "Archive saved…") pass by as a notice, like on the other pages.
@@ -317,8 +352,9 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
     // Once per launch, not per page: a color scheme change rebuilds Home, and the new page
     // must not scan, welcome or check for updates again.
     private static bool _appearedOnce;
-    private static bool _scannedOnce;
-    private static bool _updateCheckQueued;
+    private static int _scannedOnce;
+    private static int _updateCheckQueued;
+    private int _appearanceGeneration;
     private bool _isAppearing;
     private bool _eventsSubscribed;
     private AvailableAppUpdate? _pendingAuthorizedUpdate;
@@ -350,20 +386,49 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
 
     protected override void OnAppearing()
     {
+        App.Trace("HomePage OnAppearing enter");
         base.OnAppearing();
+        App.Trace("HomePage OnAppearing base done");
         var appearingWatch = System.Diagnostics.Stopwatch.StartNew();
         if (!_appearedOnce) { _appearedOnce = true; PerfTrace.SinceProcessStart("start.home-appearing"); }
         PerfTrace.Since("home", "home.return.appearing");
         PerfTrace.Gc("home.appearing");
         _appeared.TrySetResult();
-        MusicMenu.Enter(MusicPlace.Home);
+        Interlocked.Increment(ref _appearanceGeneration);
         _isAppearing = true;
+        App.Trace("HomePage queue music until after first frame");
+        QueueAfterFirstFrame("music startup", () =>
+        {
+            IPlatformApplication.Current?.Services.GetService<Platforms.Android.MusicPlayer>()?.MaybeAutostart();
+            MusicMenu.Enter(MusicPlace.Home);
+        });
         var setup = SetupWizard.Wanted;
-        if (!setup) _crashOffer = OfferCrashOnceAsync();
-        _ = IPlatformApplication.Current?.Services.GetService<SpritePackDownloader>()?.FetchAddOnsQuietlyAsync();
+        App.Trace($"HomePage setup wizard due: {setup}");
+        if (!setup)
+            QueueAfterFirstFrame("crash offer", () => _crashOffer = OfferCrashOnceAsync());
+
+        QueueAfterFirstFrame("optional sprite add-on check", () =>
+        {
+            var spriteDownloader = IPlatformApplication.Current?.Services.GetService<SpritePackDownloader>();
+            if (spriteDownloader is null) return;
+            App.Trace("HomePage optional sprite fetch queued off the UI thread");
+            _ = Task.Run(async () =>
+            {
+                try { await spriteDownloader.FetchAddOnsQuietlyAsync().ConfigureAwait(false); }
+                catch (Exception error) when (error is not OutOfMemoryException)
+                {
+                    AppLog.Warn("sprites", $"Optional sprite add-on check failed: {error.Message}");
+                }
+            });
+        });
         // The lower screen shows the shelf's highlighted game while Home is in front.
-        _secondClaim ??= IPlatformApplication.Current?.Services.GetService<SecondScreenState>()?.Routes.CreateClaim(SecondScreenOwner.Home);
-        _secondClaim?.Activate();
+        // Resolving the display route and activating a native secondary display are optional:
+        // do them only after Home has yielded its first frame.
+        QueueAfterFirstFrame("secondary display claim", () =>
+        {
+            _secondClaim ??= IPlatformApplication.Current?.Services.GetService<SecondScreenState>()?.Routes.CreateClaim(SecondScreenOwner.Home);
+            _secondClaim?.Activate();
+        });
         if (!_eventsSubscribed)
         {
             App.Resumed += OnAppResumed;
@@ -371,82 +436,273 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
             _viewModel.NoticeRaised += _toast.Show;
             _viewModel.PropertyChanged += OnViewModelChanged;
             _eventsSubscribed = true;
-            // The PKForge folder syncs once per launch (after the first scan, below), then on resume and
-            // after data writes: coming back to Home (from the boxes, the Bank, the park) is neither.
-            IPlatformApplication.Current?.Services.GetService<PkforgeFolder>()?.Start();
-            // The achievements wake 5 s later, in the background: Home's first frame never waits for them.
-            if (AchievementService.Current is { } achievements)
-            {
-                AchievementNotices.Attach(achievements);
-                achievements.Store.Changed += CountAchievements;
-                achievements.Start();
-            }
+            // Only subscriptions and the visible layout belong before Home's first frame.
+            // Optional services are resolved and started after the first draw.
+            App.Trace("HomePage HomeNews subscribe enter");
             HomeNews.Changed += OnNewsChanged;
+            App.Trace("HomePage WakeTouch enter");
             WakeTouch();
-            CountAchievements();
+            App.Trace("HomePage WakeTouch done");
+            App.Trace("HomePage home background services queued");
+            QueueAfterFirstFrame("home background services", StartHomeBackgroundServices);
         }
-        else RefreshNews();
+        else
+        {
+            App.Trace("HomePage RefreshNews queue enter");
+            RefreshNews();
+            App.Trace("HomePage RefreshNews queue done");
+        }
+        App.Trace("HomePage focus initialization enter");
         FocusAchievements(false);
         ClearCardFocus();
-        IPlatformApplication.Current?.Services.GetService<GamepadRouter>()?.Push(this);
+        App.Trace("HomePage focus initialization done");
+        App.Trace("HomePage GamepadRouter.Push queued");
+        QueueAfterFirstFrame("gamepad routing", () =>
+            IPlatformApplication.Current?.Services.GetService<GamepadRouter>()?.Push(this));
         // Scan once per launch; coming back from the box must not trigger a re-walk.
-        if (!_scannedOnce)
+        // It is deliberately started after the first frame, so SAF/provider work can never
+        // keep the Android splash screen over an otherwise-ready Home page.
+        App.Trace("HomePage initial save scan deferred until first frame");
+        QueueAfterFirstFrame("initial save scan", () =>
         {
-            _scannedOnce = true;
-            // The shelf's scan goes first, alone. The park's warm-up waits for it and runs on the
-            // pool: its service brings the Bank, whose index (one JSON file for every banked
-            // Pokémon) is read when first asked for. On the UI thread it held Home's first frame
-            // back; beside the scan it slowed the shelf down.
-            var services = IPlatformApplication.Current?.Services;
-            var scan = _viewModel.RescanCommand.ExecuteAsync(null);
-            if (services is not null)
+            if (Interlocked.CompareExchange(ref _scannedOnce, 1, 0) != 0) return;
+            try { StartInitialSaveScan(); }
+            catch
             {
-                // The folder's sync reads the Bank and asks the same storage as the scan: after it too,
-                // unless a linked folder doesn't answer.
-                _ = Task.WhenAny(scan, Task.Delay(TimeSpan.FromSeconds(30))).ContinueWith(_ => services.GetService<PkforgeFolder>()?.RequestSync(TimeSpan.Zero),
-                    CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
-                _parkWarm = scan.ContinueWith(_ =>
-                {
-                    WarmFirstSave();
-                    var parkWatch = System.Diagnostics.Stopwatch.StartNew();
-                    if (services.GetService<PokeparkService>() is not { } park) return;
-                    PerfTrace.Log("start.park-service-resolve", parkWatch);
-                    park.EnsureInitialized();
-                    HabitatCatalog.Warm(park.LoadRoster().Select(mon => (mon.Species, mon.Form)));
-                    PerfTrace.Log("start.park-warm", parkWatch);
-                    GameArt.SweepOldCopies();
-                }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+                // A synchronous startup failure must not permanently suppress the next attempt.
+                Volatile.Write(ref _scannedOnce, 0);
+                throw;
             }
-        }
+        });
         // Until the setup is over nothing else asks anything.
-        if (setup) setup = SetupWizard.Meet(this);
-        var host = IPlatformApplication.Current?.Services.GetService<ISecondaryDisplayHost>();
-        if (host is AndroidSecondaryDisplayHost { IsAvailable: true } lower) lower.ShowSoon();
-        if (_parkPage is null) _ = PrebuildParkAsync();
+        App.Trace("HomePage initial scan setup block done");
+        if (setup)
+        {
+            App.Trace("HomePage SetupWizard.Meet queued");
+            QueueAfterFirstFrame("setup wizard", () =>
+            {
+                var shown = SetupWizard.Meet(this);
+                App.Trace($"HomePage SetupWizard.Meet done: shown={shown}");
+            });
+        }
+        // This service probes DisplayManager from its IsAvailable property. Even that
+        // optional native query is deferred until Home has had a chance to draw.
+        QueueAfterFirstFrame("secondary display", () =>
+        {
+            App.Trace("HomePage secondary display service lookup enter");
+            var host = IPlatformApplication.Current?.Services.GetService<ISecondaryDisplayHost>();
+            App.Trace($"HomePage secondary display service lookup done: {host?.GetType().Name ?? "none"}");
+            if (host is AndroidSecondaryDisplayHost lower)
+            {
+                App.Trace("HomePage secondary display availability check enter");
+                var available = lower.IsAvailable;
+                App.Trace($"HomePage secondary display availability check done: {available}");
+                if (available) lower.ShowSoon();
+            }
+        });
+        QueueAfterFirstFrame("park prebuild", () =>
+        {
+            if (_parkPage is not null) return;
+            App.Trace("HomePage park prebuild enter");
+            _ = PrebuildParkAsync();
+            App.Trace("HomePage park prebuild task started");
+        });
 
         // Returning from Android's install-unknown-apps screen finishes an update the
         // user already accepted with YES. No second question, no manual Check for update.
-        if (_pendingAuthorizedUpdate is { } authorized && AppUpdateService.CanInstallUpdates())
+        if (_pendingAuthorizedUpdate is { } authorized)
         {
-            _pendingAuthorizedUpdate = null;
-            Dispatcher.DispatchAsync(async () => await InstallUpdateAsync(authorized));
+            App.Trace("HomePage pending authorized update check enter");
+            var canInstall = AppUpdateService.CanInstallUpdates();
+            App.Trace($"HomePage pending authorized update check done: {canInstall}");
+            if (canInstall)
+            {
+                _pendingAuthorizedUpdate = null;
+                Dispatcher.DispatchAsync(async () => await InstallUpdateAsync(authorized));
+                return;
+            }
+        }
+
+        if (!setup)
+        {
+            QueueAfterFirstFrame("automatic update check", () =>
+            {
+                if (Interlocked.CompareExchange(ref _updateCheckQueued, 1, 0) != 0) return;
+                _ = CheckForUpdateQuietlyAsync();
+            });
+        }
+        App.Trace("HomePage on-appearing performance trace enter");
+        PerfTrace.Log("home.onappearing", appearingWatch);
+        App.Trace("HomePage on-appearing performance trace done");
+        App.Trace("HomePage OnAppearing done");
+    }
+
+    private async Task CheckForUpdateQuietlyAsync()
+    {
+        // Nobody awaits this: an escaping exception would close the app.
+        try { await CheckForUpdateAsync(automatic: true); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            AppLog.Error("update", "The update could not be offered", error);
+        }
+    }
+
+    private void StartHomeBackgroundServices()
+    {
+        App.Trace("HomePage PkforgeFolder.Start enter");
+        IPlatformApplication.Current?.Services.GetService<PkforgeFolder>()?.Start();
+        App.Trace("HomePage PkforgeFolder.Start done");
+
+        App.Trace("HomePage AchievementService lookup enter");
+        if (AchievementService.Current is { } achievements)
+        {
+            AchievementNotices.Attach(achievements);
+            achievements.Store.Changed += CountAchievements;
+            App.Trace("HomePage AchievementService.Start enter");
+            achievements.Start();
+            App.Trace("HomePage AchievementService.Start done");
+        }
+        App.Trace("HomePage CountAchievements queue enter");
+        CountAchievements();
+        App.Trace("HomePage CountAchievements queue done");
+    }
+
+    private void StartInitialSaveScan()
+    {
+        App.Trace("HomePage initial save scan enter");
+        var services = IPlatformApplication.Current?.Services;
+        var scan = _viewModel.RescanCommand.ExecuteAsync(null);
+        App.Trace("HomePage initial save scan queued");
+        if (services is null) return;
+
+        // Folder sync follows the first save scan, unless a linked provider does not answer.
+        _ = Task.WhenAny(scan, Task.Delay(TimeSpan.FromSeconds(30))).ContinueWith(_ =>
+        {
+            try { services.GetService<PkforgeFolder>()?.RequestSync(TimeSpan.Zero); }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                AppLog.Error("folder", "The launch sync could not be queued", error);
+            }
+        }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+
+        _parkWarm = scan.ContinueWith(_ =>
+        {
+            try
+            {
+                WarmFirstSave();
+                var parkWatch = System.Diagnostics.Stopwatch.StartNew();
+                if (services.GetService<PokeparkService>() is not { } park) return;
+                PerfTrace.Log("start.park-service-resolve", parkWatch);
+                park.EnsureInitialized();
+                HabitatCatalog.Warm(park.LoadRoster().Select(mon => (mon.Species, mon.Form)));
+                PerfTrace.Log("start.park-warm", parkWatch);
+                GameArt.SweepOldCopies();
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                AppLog.Error("startup", "The optional Poképark warm-up failed", error);
+            }
+        }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+    }
+
+    private readonly List<FirstDrawListener> _firstDrawListeners = [];
+
+    /// <summary>
+    /// Android's OnAppearing and a dispatcher yield can both happen before the first view draw.
+    /// Watch the actual decor-view draw pass, then post work after that draw returns to the UI queue.
+    /// Each callback is tied to one appearance so a queued draw from an old page visit cannot run
+    /// after the page has disappeared and later reappeared.
+    /// </summary>
+    private void QueueAfterFirstFrame(string name, Action action)
+    {
+        var generation = Volatile.Read(ref _appearanceGeneration);
+#if ANDROID
+        var decor = Platform.CurrentActivity?.Window?.DecorView;
+        if (decor is not null && decor.ViewTreeObserver is { IsAlive: true } observer)
+        {
+            FirstDrawListener? listener = null;
+            listener = new FirstDrawListener(decor, observer, () =>
+            {
+                if (listener is not null) _firstDrawListeners.Remove(listener);
+                App.Trace($"HomePage first draw observed before {name}");
+                _ = RunAfterFirstFrameAsync(name, action, generation);
+            });
+            _firstDrawListeners.Add(listener);
+            try
+            {
+                observer.AddOnDrawListener(listener);
+                return;
+            }
+            catch (Java.Lang.IllegalStateException error)
+            {
+                _firstDrawListeners.Remove(listener);
+                listener.Detach();
+                AppLog.Warn("startup", $"Could not register first-draw callback for {name}: {error.Message}");
+            }
+        }
+#endif
+        // Non-Android targets and unattached-window fallback retain a safe deferred path.
+        Dispatcher.Dispatch(() => _ = RunAfterFirstFrameAsync(name, action, generation));
+    }
+
+    private sealed class FirstDrawListener(
+        Android.Views.View view,
+        Android.Views.ViewTreeObserver observer,
+        Action afterDraw)
+        : Java.Lang.Object, Android.Views.ViewTreeObserver.IOnDrawListener
+    {
+        private int _fired;
+        private int _removed;
+
+        public void OnDraw()
+        {
+            if (Interlocked.Exchange(ref _fired, 1) != 0) return;
+            // Android forbids adding/removing draw listeners from inside this callback.
+            // View.Post executes after the drawing traversal has returned.
+            view.Post(() =>
+            {
+                Remove();
+                afterDraw();
+            });
+        }
+
+        public void Detach()
+        {
+            Interlocked.Exchange(ref _fired, 1);
+            Remove();
+        }
+
+        private void Remove()
+        {
+            if (Interlocked.Exchange(ref _removed, 1) != 0) return;
+            try
+            {
+                if (observer.IsAlive) observer.RemoveOnDrawListener(this);
+            }
+            catch (Java.Lang.IllegalStateException) { }
+        }
+    }
+
+    private async Task RunAfterFirstFrameAsync(string name, Action action, int generation)
+    {
+        await Task.Yield();
+        if (!_isAppearing || generation != Volatile.Read(ref _appearanceGeneration))
+        {
+            App.Trace($"HomePage deferred {name} skipped: appearance is no longer current");
             return;
         }
 
-        if (!setup && !_updateCheckQueued)
+        App.Trace($"HomePage deferred {name} enter");
+        try
         {
-            _updateCheckQueued = true;
-            Dispatcher.Dispatch(async () =>
-            {
-                // Nobody awaits this: an escaping exception would close the app.
-                try
-                {
-                    await CheckForUpdateAsync(automatic: true);
-                }
-                catch (Exception error) when (error is not OutOfMemoryException) { AppLog.Error("update", "The update could not be offered", error); }
-            });
+            action();
+            App.Trace($"HomePage deferred {name} done");
         }
-        PerfTrace.Log("home.onappearing", appearingWatch);
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            App.Trace($"HomePage deferred {name} failed: {error.GetType().Name}");
+            AppLog.Error("startup", $"Deferred {name} failed", error);
+        }
     }
 
     // ── With buttons or by touch ────────────────────────────────────────────
@@ -468,6 +724,9 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
         base.OnDisappearing();
         MusicMenu.Leave(MusicPlace.Home);
         _isAppearing = false;
+        Interlocked.Increment(ref _appearanceGeneration);
+        foreach (var listener in _firstDrawListeners.ToArray()) listener.Detach();
+        _firstDrawListeners.Clear();
         _secondClaim?.Release();
         if (_eventsSubscribed)
         {
@@ -1109,12 +1368,12 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
                 });
                 return Task.CompletedTask;
             })),
-            (new("Export all PKForge data", IconPath: "export", Detail: "One .zip, for another device."), Stay(ExportAllDataAsync)),
+            (new("Export all PKForge data", IconPath: "export", Detail: "One .zip backup; import it here or elsewhere."), Stay(ExportAllDataAsync)),
             (new("Import PKForge data", IconPath: "import", Detail: "Added to what is here."), Stay(ImportDataAsync)),
         ];
     });
 
-    // ── Moving to another device ────────────────────────────────────────────
+    // ── Backing up and restoring PKForge data ─────────────────────────────────
 
     private async Task ExportAllDataAsync()
     {

@@ -177,7 +177,7 @@ public sealed class AchievementService(AchievementStore store, IServiceProvider 
     public void RecordWalk(WalkerPendingHome home)
     {
         var walk = home.Walk;
-        var steps = StepCredit.WalkSteps(home.Home.Steps, walk.Started, DateTimeOffset.Now);
+        var steps = StepCredit.WalkSteps(home.Home.Steps, walk.Started, DateTimeOffset.UtcNow);
         Enqueue("walk", () =>
         {
             var hearts = services.GetService<PokeparkCareStore>()?.Load().FirstOrDefault(c => c.Id == walk.ResidentId)?.Hearts() ?? 0;
@@ -236,7 +236,7 @@ public sealed class AchievementService(AchievementStore store, IServiceProvider 
         {
             if (_nightSince is not { } since) return;
             var clock = Environment.TickCount64;
-            night = _night = LoadNight().Add(DateTime.Now, clock - since);
+            night = _night = LoadNight().Add(DeviceTime.LocalDateTime, clock - since);
             _nightSince = stillShown ? clock : null;
             credit = night.Enough && _nightCredited != night.Day;
             if (credit) _nightCredited = night.Day;
@@ -386,7 +386,7 @@ public sealed class AchievementService(AchievementStore store, IServiceProvider 
         }
     }
 
-    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
+    private static DateOnly Today => DateOnly.FromDateTime(DeviceTime.LocalDateTime);
 
     private static StepClock Clock() =>
 #if ANDROID

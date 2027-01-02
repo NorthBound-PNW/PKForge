@@ -1520,7 +1520,6 @@ internal sealed partial class SaveDial(ISpriteService sprites, Action redraw)
 
     // ── The artist's small art ─────────────────────────────────────────────
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SKImage?> Assets = new(StringComparer.Ordinal);
     private static SKImage? Art(string name) => Asset($"ui/art/{name}.png");
     private static SKImage? Tab(string name) => Asset($"ui/design/{name}.png");
 
@@ -1536,17 +1535,6 @@ internal sealed partial class SaveDial(ISpriteService sprites, Action redraw)
     /// <summary>An icon by the name the menus give it.</summary>
     internal static SKImage? Picture(string icon) => icon.Contains('_') ? Asset($"ui/pksm/{icon}.png") : Art(icon);
 
-    private static SKImage? Asset(string path)
-    {
-        if (Assets.TryGetValue(path, out var known)) return known;
-        SKImage? image = null;
-        try
-        {
-            using var stream = FileSystem.OpenAppPackageFileAsync(path).GetAwaiter().GetResult();
-            using var bitmap = SKBitmap.Decode(stream);
-            image = bitmap is null ? null : SKImage.FromBitmap(bitmap);
-        }
-        catch (Exception error) when (error is IOException or Java.IO.IOException) { }
-        return Assets.GetOrAdd(path, image);
-    }
+    private static SKImage? Asset(string path) =>
+        AppAssetImageCache.Get($"save-dial:{path}", path);
 }

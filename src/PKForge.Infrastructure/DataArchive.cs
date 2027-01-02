@@ -46,7 +46,7 @@ public sealed record DataImportResult(
     int BankUnreadable = 0);
 
 /// <summary>
-/// The whole of PKForge's own data as one .zip, to move it to another device:
+/// The whole of PKForge's own data as one .zip backup, restorable on this device or movable to another:
 /// <c>manifest.json</c>, <c>preferences.json</c> and <c>data/</c>, a copy of the app-data
 /// files that hold the player's work (the Bank, restore points, Poképark photos, item presets,
 /// the Item Bank, personal Pokémon presets, save names and colors, the player's own game art, received-gift markers, Pokémon History,

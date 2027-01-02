@@ -33,7 +33,9 @@ public sealed partial class HomePage
     /// <summary>Puts on the look the player chose: the pad's page, or the fingers'.</summary>
     private void Dress()
     {
+        App.Trace("HomePage Dress enter");
         var touch = TouchMode.On;
+        App.Trace($"HomePage Dress touch-mode={touch}");
         _padHome.IsVisible = !touch;
         if (_touch is not null) _touch.IsVisible = touch;
         // The cartridges of the page out of sight are not built.
@@ -41,10 +43,14 @@ public sealed partial class HomePage
             BindableLayout.SetItemsSource(_shelfItems, touch ? null : _viewModel.Groups);
         if (!touch)
         {
+            App.Trace("HomePage Dress handheld branch");
             DropTouch();
+            App.Trace("HomePage Dress DropTouch returned");
             CenterShelf();
+            App.Trace("HomePage Dress CenterShelf returned");
             return;
         }
+        App.Trace("HomePage Dress touch branch");
         if (_touch is null)
         {
             var canvas = _touch = new SKCanvasView { EnableTouchEvents = true };
@@ -63,6 +69,7 @@ public sealed partial class HomePage
             _hostGrid.Insert(1, canvas);
         }
         _touchBoard!.Redraw();
+        App.Trace("HomePage Dress touch redraw returned");
     }
 
     private void OnStyleChanged()

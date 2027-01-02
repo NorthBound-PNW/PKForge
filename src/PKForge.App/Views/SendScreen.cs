@@ -268,7 +268,7 @@ internal sealed partial class SendScreen : DialScreen<SendAnswer>
         if (_r.Save is not { } save || GameArt.GetHero(save) is not { } path) return;
         var hero = await Task.Run(() =>
         {
-            try { return SKImage.FromEncodedData(path); }
+            try { return AppBitmapDecoder.DecodeImage(path); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
         });
         if (Closed) { hero?.Dispose(); return; }

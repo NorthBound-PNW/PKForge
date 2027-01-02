@@ -224,12 +224,15 @@ public sealed class JsonSaveIdentityStoreTests : IDisposable
     }
 
     [Fact]
-    public void IdentitySurvivesARestart()
+    public async Task IdentitySurvivesARestart()
     {
         var store = new JsonSaveIdentityStore(PathName);
+        await store.WhenLoaded;
         store.Set(new SaveIdentity("content://a", DisplayName: "  Rogue  ", ColorKey: "teal", GameChoiceId: "hack-emerald", Hidden: true));
 
-        var reopened = new JsonSaveIdentityStore(PathName).Get("content://a");
+        var reopenedStore = new JsonSaveIdentityStore(PathName);
+        await reopenedStore.WhenLoaded;
+        var reopened = reopenedStore.Get("content://a");
         Assert.NotNull(reopened);
         Assert.Equal("Rogue", reopened!.DisplayName);
         Assert.Equal("teal", reopened.ColorKey);
@@ -238,15 +241,42 @@ public sealed class JsonSaveIdentityStoreTests : IDisposable
     }
 
     [Fact]
-    public void RomHackRiskAcceptanceSurvivesARestartAndCanBeRevoked()
+    public async Task EarlyUserWritePreservesEntriesLoadedInTheBackground()
+    {
+        Directory.CreateDirectory(_dir);
+        File.WriteAllText(PathName, """[{"DocumentId":"content://existing","DisplayName":"Existing"}]""");
+        var store = new JsonSaveIdentityStore(PathName);
+
+        // Set must wait for the background read before its atomic rewrite; otherwise this
+        // first interaction could replace the file with a cache that has not loaded old entries.
+        store.Set(new SaveIdentity("content://new", DisplayName: "New"));
+        await store.WhenLoaded;
+
+        Assert.Equal("Existing", store.Get("content://existing")?.DisplayName);
+        Assert.Equal("New", store.Get("content://new")?.DisplayName);
+
+        var reopened = new JsonSaveIdentityStore(PathName);
+        await reopened.WhenLoaded;
+        Assert.Equal("Existing", reopened.Get("content://existing")?.DisplayName);
+        Assert.Equal("New", reopened.Get("content://new")?.DisplayName);
+    }
+
+    [Fact]
+    public async Task RomHackRiskAcceptanceSurvivesARestartAndCanBeRevoked()
     {
         var store = new JsonSaveIdentityStore(PathName);
+        await store.WhenLoaded;
         store.Set(new SaveIdentity("content://hack", AcceptedHackRisk: true));
-        Assert.True(new JsonSaveIdentityStore(PathName).Get("content://hack")?.AcceptedHackRisk);
+
+        var reopenedStore = new JsonSaveIdentityStore(PathName);
+        await reopenedStore.WhenLoaded;
+        Assert.True(reopenedStore.Get("content://hack")?.AcceptedHackRisk);
 
         // Acceptance alone is a customisation; withdrawing it leaves nothing behind.
-        store.Set(store.Get("content://hack")! with { AcceptedHackRisk = false });
-        Assert.Null(new JsonSaveIdentityStore(PathName).Get("content://hack"));
+        reopenedStore.Set(reopenedStore.Get("content://hack")! with { AcceptedHackRisk = false });
+        var resetStore = new JsonSaveIdentityStore(PathName);
+        await resetStore.WhenLoaded;
+        Assert.Null(resetStore.Get("content://hack"));
     }
 
     [Fact]
@@ -273,19 +303,23 @@ public sealed class JsonSaveIdentityStoreTests : IDisposable
     }
 
     [Fact]
-    public void EntriesWithOnlyRetiredFlagsAreDroppedOnLoad()
+    public async Task EntriesWithOnlyRetiredFlagsAreDroppedOnLoad()
     {
         Directory.CreateDirectory(_dir);
         File.WriteAllText(PathName, """[{"DocumentId":"doc","Confirmed":true,"NeedsConfirmation":true}]""");
-        Assert.Null(new JsonSaveIdentityStore(PathName).Get("doc"));
+        var store = new JsonSaveIdentityStore(PathName);
+        await store.WhenLoaded;
+        Assert.Null(store.Get("doc"));
     }
 
     [Fact]
-    public void CorruptFileStartsEmpty()
+    public async Task CorruptFileStartsEmpty()
     {
         Directory.CreateDirectory(_dir);
         File.WriteAllText(PathName, "{ not json");
-        Assert.Null(new JsonSaveIdentityStore(PathName).Get("doc"));
+        var store = new JsonSaveIdentityStore(PathName);
+        await store.WhenLoaded;
+        Assert.Null(store.Get("doc"));
     }
 }
 

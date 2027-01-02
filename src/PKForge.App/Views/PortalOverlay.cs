@@ -105,7 +105,7 @@ internal sealed class PortalOverlay
             static SKImage Load(string name)
             {
                 using var stream = FileSystem.OpenAppPackageFileAsync($"ui/portal/{name}").GetAwaiter().GetResult();
-                using var bitmap = SKBitmap.Decode(stream) ?? throw new InvalidDataException(name);
+                using var bitmap = AppBitmapDecoder.Decode(stream) ?? throw new InvalidDataException(name);
                 return SKImage.FromBitmap(bitmap);
             }
             var pad = Load("pad.png");

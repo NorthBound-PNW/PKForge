@@ -18,7 +18,7 @@ public sealed partial class LegalizerService
         LegalizationResult.Timeout => GenerationRefusal.TookTooLong,
         LegalizationResult.VersionMismatch => "Engine version mismatch.",
         _ when options.Form is > 0 and var form && PokemonForms.Name(species, form, save.Context) is { Length: > 0 } called =>
-            $"PKForge can't make {_strings.specieslist[species]} ({called}) legally in this game.",
+            $"PKForge can't make {Strings.specieslist[species]} ({called}) legally in this game.",
         _ => NothingFound,
     }, Searched: status is not (LegalizationResult.Timeout or LegalizationResult.VersionMismatch));
 
@@ -49,10 +49,10 @@ public sealed partial class LegalizerService
         return new(asked[0], asked[0] switch
         {
             BirthChoice.Level => $"can't be level {request.Level} in this game.",
-            BirthChoice.Nature => $"can't have the {Named(_strings.natures, request.Nature)} nature in this game.",
-            BirthChoice.Ability => $"can't have {Named(_strings.abilitylist, request.Ability)} in this game.",
-            BirthChoice.Ball => $"can't come in {A(Named(_strings.balllist, request.Ball))} in this game.",
-            BirthChoice.Moves when request.Moves!.Count == 1 => $"can't know {Named(_strings.movelist, request.Moves[0])} in this game.",
+            BirthChoice.Nature => $"can't have the {Named(Strings.natures, request.Nature)} nature in this game.",
+            BirthChoice.Ability => $"can't have {Named(Strings.abilitylist, request.Ability)} in this game.",
+            BirthChoice.Ball => $"can't come in {A(Named(Strings.balllist, request.Ball))} in this game.",
+            BirthChoice.Moves when request.Moves!.Count == 1 => $"can't know {Named(Strings.movelist, request.Moves[0])} in this game.",
             BirthChoice.Moves => "can't know these moves together in this game.",
             _ => "can't be shiny in this game.",
         });

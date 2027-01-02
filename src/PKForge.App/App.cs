@@ -21,7 +21,7 @@ public sealed class App : Application
     protected override void OnStart()
     {
         base.OnStart();
-        Music?.MaybeAutostart();
+        // Optional music autostart is queued by HomePage after its first frame.
         // A window made anew while the app lived on starts here, without a resume.
         Music?.ResumeFromBackground();
         Services.GameSound.ResumeFromBackground();
@@ -80,12 +80,43 @@ public sealed class App : Application
     /// <summary>The Home in use: the next one takes its place.</summary>
     private static WeakReference<Views.HomePage>? _home;
 
+    private static T ResolveStartupService<T>(IServiceProvider services) where T : notnull
+    {
+        Trace($"startup resolve {typeof(T).Name} enter");
+        var instance = services.GetRequiredService<T>();
+        Trace($"startup resolve {typeof(T).Name} done");
+        return instance;
+    }
+
     private static NavigationPage CreateRoot(IServiceProvider services)
     {
         Trace("resolving HomePage");
         var homeWatch = System.Diagnostics.Stopwatch.StartNew();
         if (_home?.TryGetTarget(out var closed) == true) closed.Retire();
+        // Resolve Home's dependency graph one service at a time. A startup freeze on older
+        // Android builds otherwise leaves only "resolving HomePage", with no clue which factory
+        // or constructor failed to return.
+#if ANDROID
+        _ = ResolveStartupService<PKForge.Domain.IFolderPicker>(services);
+        _ = ResolveStartupService<PKForge.Domain.IDocumentPicker>(services);
+        _ = ResolveStartupService<PKForge.Domain.IEmulatorDetectionService>(services);
+        _ = ResolveStartupService<PKForge.Domain.ISaveFileAccess>(services);
+#endif
+        _ = ResolveStartupService<PKForge.Domain.IWatchedRootStore>(services);
+        _ = ResolveStartupService<PKForge.Domain.ISaveEngine>(services);
+        _ = ResolveStartupService<PKForge.Domain.ISaveIdentityStore>(services);
+        _ = ResolveStartupService<PKForge.Domain.IBackupService>(services);
+        _ = ResolveStartupService<PKForge.Infrastructure.SaveWriteLog>(services);
+        _ = ResolveStartupService<PKForge.Domain.ISaveSessionService>(services);
+        _ = ResolveStartupService<PKForge.Domain.ISafeSaveWriter>(services);
+        _ = ResolveStartupService<PKForge.Domain.ILegalityService>(services);
+        _ = ResolveStartupService<PKForge.Domain.ILegalizerService>(services);
+        _ = ResolveStartupService<Theme.ThemeService>(services);
+        _ = ResolveStartupService<ViewModels.BoxBrowserViewModel>(services);
+        _ = ResolveStartupService<ViewModels.SavePickerViewModel>(services);
+        Trace("resolving HomePage instance");
         var page = services.GetRequiredService<Views.HomePage>();
+        Trace("HomePage constructor returned");
         _home = new(page);
         Services.PerfTrace.Log("start.home-resolve", homeWatch);
         Trace("HomePage resolved");

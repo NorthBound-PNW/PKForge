@@ -5,6 +5,12 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+  workflow_dispatch:
+
+# Only the newest commit on a PR needs a full test/build run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test-and-build:
@@ -34,6 +40,8 @@ jobs:
         run: |
           dotnet test tests/PKForge.Domain.Tests/PKForge.Domain.Tests.csproj --no-restore --configuration Release
           dotnet test tests/PKForge.Engine.Tests/PKForge.Engine.Tests.csproj --no-restore --configuration Release
+      - name: Verify Android source uses the Fire HD 10 image decoder
+        run: python3 scripts/verify-fire-hd10-source.py
       - name: Decode permanent release signing key
         if: github.ref_type == 'tag'
         env:
@@ -53,7 +61,14 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.PKFORGE_ANDROID_KEY_PASSWORD }}
         run: |
           configuration="Debug"
-          signing_args=(-p:AndroidKeyStore=false)
+          # The PR APK is installed by sideloading, not by Visual Studio deployment.
+          # Embed the managed assemblies and use a distinct package so it can coexist with a release install.
+          # Each hosted runner has its own ephemeral Android debug keystore. Use a unique package
+          # ID per workflow run/attempt so a new diagnostic APK installs beside (rather than trying to
+          # update) an APK signed by a previous runner. This avoids uninstalling or touching app data.
+          diagnostic_id="org.pkforge.app.diag${GITHUB_RUN_ID}a${GITHUB_RUN_ATTEMPT}"
+          echo "Diagnostic package ID: $diagnostic_id"
+          signing_args=(-p:ApplicationId="$diagnostic_id" -p:ApplicationTitle="PKForge Diagnostics ${GITHUB_RUN_ID}" -p:AndroidKeyStore=false -p:DiagnosticBuild=true -p:AndroidEnableFastDeployment=false -p:EmbedAssembliesIntoApk=true -p:AndroidUseAssemblyStore=true)
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
             configuration="Release"
             signing_args=(
@@ -82,6 +97,10 @@ jobs:
           actual=$(keytool -printcert -jarfile "${{ steps.apk.outputs.path }}" | tr -d '\r' | grep -m1 'SHA256:')
           echo "$actual"
           echo "$actual" | grep -Fq "$expected"
+      - name: Verify Fire HD 10 APK compatibility
+        env:
+          APK_PATH: ${{ steps.apk.outputs.path }}
+        run: python3 scripts/verify-fire-hd10-apk.py "$APK_PATH"
       - uses: actions/upload-artifact@v4
         if: github.ref_type != 'tag'
         with:

@@ -38,7 +38,7 @@ public sealed partial class GameArtPreview : IPadPagingHandler
         _gameName = gameName;
         _caption = caption;
         _plastic = plastic.ToSKColor();
-        try { _image = SKImage.FromEncodedData(png); }
+        try { _image = AppBitmapDecoder.DecodeImage(png); }
         catch (ArgumentException) { _image = null; }
         _router = IPlatformApplication.Current?.Services.GetService<GamepadRouter>();
         _canvas = new SKCanvasView { EnableTouchEvents = true };

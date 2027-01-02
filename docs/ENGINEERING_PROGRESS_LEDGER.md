@@ -1,0 +1,150 @@
+undefined
+
+## 2027-01-01 follow-up: SpriteService late-load race
+
+- Fixed a memory-pressure race in SpriteService: its low-memory callback previously cleared cache dictionaries but did not invalidate in-flight asynchronous workers. Added a cache-generation fence shared by ordinary sprites, balls, version sprites, Showdown fronts, shiny sprites and BDSP icons, plus a separate generation for the global Showdown icon sheet. Results from before a trim are discarded and disposed instead of inserted after memory trim. The icon-sheet waiter queue is released on trim so visible surfaces can ask again.
+- Moved final source-guard failure/success reporting to the actual end of the Python script. Previously AutopilotArt and SaveDial checks were placed after an early final block and could report success before those checks ran.
+
+
+## 2027-01-01 follow-up: first Android compile diagnostics
+
+- Run 53217068302 passed Domain tests (2,695), Engine tests (3,112) and the source guard, then failed the Android compile with seven errors. Fixed the two missing AppAssetImageCache imports, changed Home setup completion to atomically set the int update flag, supplied EditorLab's touch repaint callback to its asynchronous ribbon loader, made Pokepark's waiter-list extraction nullable-safe, and removed the now-unused single/multi picker launch flags.
+
+
+## 2027-01-01 follow-up: Pokepark rejected native bitmap release
+
+- Corrected a native-memory lifetime gap: Pokepark's generation check rejected pre-trim sheet and portrait results but did not explicitly dispose their never-published bitmaps. Those rejected results are now disposed immediately. Published cache entries are still only dereferenced on trim/eviction so active painters remain safe.
+- Corrected a stale LegalizerService comment: the source-built AutoMod configuration keeps its normal pinned-project version check and does not enable AutoMod development mode.
+
+
+## 2027-01-01 follow-up: Bank UI image lifetime
+
+- Added low-memory trimming and generation fencing to BankBoxArt wallpapers and the ChipItems item-art cache. Old workers cannot repopulate a cache after trim; never-published bitmap/image results are explicitly disposed and pending views are notified.
+- Corrected ChipItems bitmap ownership: the source is transferred to GiftArt.Small (which may return it or replace it); the resulting SKImage is created and the final SKBitmap disposed immediately.
+- Added BoxOverview subset-cache clearing because its static dictionary keys included the source SKBitmap, keeping the large Showdown icon sheet alive after SpriteService had dropped it.
+
+
+## 2027-01-01 follow-up: DialPictures/EvolutionPictures concurrency
+
+- Fixed data races in DialPictures: its UI readers and Task-run loader previously accessed Made/Loading concurrently without synchronization. Added a shared lock, callback fan-out, main-thread notification and a low-memory generation fence.
+- Fixed EvolutionPictures' lost-waiter issue: it formerly stored only a HashSet of loading item IDs, silently dropping redraw callbacks from any second consumer. Loading is now a callback list per item; trim clears the image cache, wakes pending consumers, and stale pre-trim images are disposed rather than cached.
+
+
+## 2027-01-02 follow-up: Mystery Gift cache lifecycle
+
+- Added trim registration and generation fencing to GiftArt's bundled image, item-art and game-icon caches. The item cache is capped at 128 and the game-icon cache at 32.
+- Fixed lost waiter callbacks for duplicate pending item/game-icon loads; each page/surface now receives its completion redraw.
+- Fixed temporary decoded bitmap retention in bundled and item-art loads. SKImages retain the pixels; the source SKBitmaps are disposed after the shared image is created. Stale worker images are disposed if memory trim advanced their generation.
+
+
+## 2027-01-02 follow-up: cache and image-input hardening
+
+- Added ArtMemory registration, 64-entry cache capacity and generation-safe completion to GameIcons. Stale pre-trim images are disposed; duplicate parallel decodes still share the first accepted image.
+- ArtMemory now isolates and logs individual non-OOM cache-release failures, then continues through every keeper.
+- AppBitmapDecoder.Decode(path) uses a bounded FileStream and the existing 32 MiB streaming cap rather than File.ReadAllBytes after a separate FileInfo length check.
+- Updated the BankChip source-guard assertion to match the actual unnamed tuple field (Item1) used by the compiler-verified disposal fix.
+
+
+## 2027-01-02 follow-up: PKSM and picker icon paint paths
+
+- Extended AppAssetImageCache with per-key completion callbacks, a worker file-path loader and a worker-generated bitmap loader. Completion callbacks are marshalled to the UI thread; pre-trim workers remain generation-fenced.
+- Added PksmIconImageCache and migrated CryButton, SymbolArt and LeanSheet native-colour icon decoding off the Skia paint path. PadMenu and PickerMenu will use the same callback surface in the follow-on row-model change.
+
+
+## 2027-01-02 follow-up: menu-row icon completion
+
+- Migrated PadMenu's semantic PKSM icon loading to PksmIconImageCache and added a local row rebuild callback so the initially iconless row is actually re-created when the shared cache completes.
+- Migrated PickerMenu file-backed icons to AppAssetImageCache.GetFile and remove/rebuild the per-item PickerLine when its file image completes. The callback runs on the UI thread; stale cache generations wake the row to retry.
+- PksmIcons.GetPng now reads/tints outside its byte-cache lock, and its cache clears on memory trim/theme change using a generation fence.
+
+
+## 2027-01-02 follow-up: menu-held image references
+
+- Added ArtMemory callbacks to live PadMenu and PickerMenu instances so row models cannot pin SKImages after the shared image cache clears. PadMenu uses one instance row builder for both asynchronous completion and post-trim reload; PickerMenu clears cached rows and recreates visible rows lazily.
+- Corrected the PKSM byte-cache source guard to validate the two short dictionary lock scopes (lookup and commit) without falsely flagging the valid post-decode commit lock.
+
+
+## 2027-01-02 follow-up: Home cover and Save Dial ribbon caches
+
+- Replaced HomePage.Stage's static cover dictionary with HomeStageCoverCache: 48-entry cap, synchronization, request deduplication, waiter fan-out and generation fences on trim. The old cache raced UI reads against background writes.
+- Replaced SaveDial.Edit.SmallPicture's synchronous file decode in ribbon paint with a worker loader. Its 48-entry native image cache is trim-registered and generation fenced; old action-layer references are dropped when memory pressure occurs, and completion calls the editor's own Redraw/Arrived lifecycle.
+- ArtMemory now catches non-OOM logging failures while continuing remaining cache releases and invalidates active surfaces after trim.
+
+
+## 2027-01-02 follow-up: keep async asset bootstrap off the render thread
+
+- Fixed an async-startup trap in AppAssetImageCache.Get: invoking an async lambda can execute its initial platform asset-open call synchronously before the first await completes. The whole packaged-asset open now begins inside Task.Run.
+- Made GameIcons.OfAsync resolve custom/bundled art paths on a worker. GameArt performs file checks and can begin a packaged-file open before its first asynchronous suspension; those operations must not start from a paint callback.
+- Made HomeStageCoverCache start the supplied loader on a worker, rather than trusting that an arbitrary async delegate yields before doing work.
+- Added source-guard assertions for all three worker-entry contracts. These are source-level regression checks; current-head CI and Fire HD 10 physical acceptance remain outstanding.
+
+
+## 2027-01-02 follow-up: remove synchronous PKSM image decoding from ChipArt
+
+- ChipArt.IconImage was still opening/tinting a PKSM PNG and decoding an SKBitmap synchronously from Skia paint callbacks. Home's first StageTop paint calls it for the achievements icon, so this was on the critical first-visible-frame path.
+- Replaced the unbounded static ChipArt icon dictionary and synchronous decoder with PksmIconImageCache, which uses AppAssetImageCache's bounded, trim-aware worker loader and global weak canvas invalidation. The first frame draws without the optional icon; the icon appears after its worker load completes.
+- Added source-guard checks preventing direct PKSM byte loading, bitmap decoding or a new unbounded icon dictionary in ChipKit.
+
+
+## 2027-01-02 follow-up: bound AppAssetImageCache by native pixel memory
+
+- Added a 32 MiB retained-pixel budget in addition to the existing 128-entry cap. Cache insertion accounts for each SKImage's width × height × 4 bytes and evicts FIFO entries until both limits are met; memory trim resets the byte accounting.
+- Limited AppAssetImageCache's concurrent image loads/decodes to two. Packaged-file opens, user-file decodes and generated/tinted PKSM icon work all acquire the same semaphore on workers; the UI/render thread never waits on it.
+- Added source-guard assertions for the byte budget, pixel accounting, two-worker semaphore and release-on-failure pattern. The cache budget covers AppAssetImageCache's retained images, not every native image cache in the application; other cache families retain their own limits.
+
+
+## 2027-01-02 follow-up: serialize full-size GameIcons decodes
+
+- GameIcons.OfAllAsync could schedule many source-image decodes at once while a save shelf was being populated. Although retained thumbnails are 128px, each worker first decodes the original file, which may consume several MiB of native memory.
+- Added a one-at-a-time decode semaphore around GameIcons.Read(path), released in finally. Cache lookups, path resolution, generation fences and bounded 64-thumbnail cache remain unchanged.
+- Added source-guard assertions for the serialized decode and finally-based release.
+
+
+## 2027-01-02 follow-up: remove Android battery binder reads from paint
+
+- BatteryGauge.PaintNow previously called Read(), which performs synchronous Context.RegisterReceiver(null, ACTION_BATTERY_CHANGED) from HomePage.StageTop's Skia paint callback. The MAUI BatteryGauge constructor/Loaded path also performed the same synchronous call.
+- Replaced these calls with a cached level/charging snapshot. RequestRefresh coalesces requests and samples BatteryManager on a background Task.Run; all drawing paths read only the cached values. Completion invalidates active Skia surfaces through ArtInvalidator.
+- The indicator retains its minute refresh cadence and uses a full-battery fallback until the first background sample completes. Added guard assertions that prevent a synchronous Read from returning to PaintNow.
+
+
+## 2027-01-02 follow-up: avoid duplicate same-key GameIcons decodes
+
+- Tightened GameIcons.ReadAsync so its one-at-a-time semaphore covers cache lookup, source decode, generation validation and insertion. Concurrent calls for the same game now wait for the first result and return the cached image instead of decoding the same source again.
+- The source guard checks that cache lookup and decode stay inside the serialized operation.
+
+
+## 2027-01-02 follow-up: make MAUI PKSM icon stream loading explicitly asynchronous
+
+- PksmIcons.Source previously used IconStream.Source with the synchronous ImageSource.FromStream overload. MAUI currently dispatches that factory to Task.Run, but the implementation's UI-thread safety depended on framework behavior.
+- Replaced it with the explicit cancellation-aware async ImageSource.FromStream overload and wrapped PksmIcons.GetPng in Task.Run. Package-file open, bitmap tint/decode and PNG encoding now have an explicit worker boundary in application code.
+- Added source-guard checks to prevent the ImageSource factory from reverting to a synchronous GetPng call.
+
+
+## 2027-01-02 follow-up: keep Android clock/calendar formatting off the first render
+
+- DeviceTime.ClockText previously formatted the Android clock synchronously on its first cache miss. HomePage.StageTop calls this property from its Skia paint callback; StatusClock also refreshes it during construction. The property now returns its last cached value immediately (initially --:--) and coalesces native formatting on a worker. Completion updates the clock cache and invalidates active canvases.
+- DsChrome.BackdropMonth previously forced a synchronous Java Calendar read on API 21–22 even though DsChrome.ThemeArt deliberately disables seasonal PNGs on those versions. It now bypasses the unused month lookup on API 21–22; API 23+ and other platforms retain local-season selection.
+- Added source guards for the non-blocking clock getter, worker formatting/repaint and legacy-API month bypass.
+
+
+## 2027-01-02 follow-up: move save-identity JSON loading off startup
+
+- App.CreateRoot explicitly resolves ISaveIdentityStore before constructing HomePage. JsonSaveIdentityStore previously called File.Exists + File.ReadAllText + JSON deserialization synchronously in its constructor, placing optional per-save personalization data on the splash-screen critical path.
+- The constructor now starts LoadInBackground with Task.Run and returns an empty cache immediately. Get remains a non-blocking cache-only lookup. Once the file loads, entries are merged under the gate and Changed is raised per loaded document so a shelf scan that won the race can resolve the saved identity afterward.
+- User-initiated Set waits for WhenLoaded before its atomic rewrite. This keeps an immediate rename/format choice from overwriting identities that the background read has not imported yet; persistence itself remains synchronous as before.
+- The source guard now verifies worker-only construction, a completion contract, the write-before-rewrite barrier and post-load notifications. Domain tests now await WhenLoaded and cover early writes preserving existing entries.
+
+
+## 2027-01-02 follow-up: remove the startup log append from MAUI construction
+
+- AppLog.Install must attach process/Android crash handlers immediately, but its final Info("app", "Started …") previously performed Directory.CreateDirectory/File.AppendAllText synchronously before MauiApp.CreateBuilder.
+- Kept handler installation synchronous and moved only that optional startup log append to Task.Run. App.Trace startup boundaries still go straight to Android logcat; normal AppLog writes remain unchanged.
+- Added a source guard so the startup file append cannot silently return to the splash-screen critical path.
+
+
+## 2027-01-02 correction: restore the executable AppLog startup queue
+
+- The previous AppLog source edit accidentally wrote literal backslash-n sequences into a single-line // comment. That caused the intended Task.Run startup log statement to be commented out.
+- Replaced the malformed single physical line with three real C# source lines. Crash-hook installation remains synchronous; the initial Info append now actually runs on a worker.
+- Tightened the source guard to require the Task.Run statement at the start of a real physical source line and reject a literal escaped-newline sequence in the Install block. A commented copy of the marker can no longer pass.
+- This was a defect in the latest source edit, not the cause of the historical Fire HD 10 splash freeze; the affected current-head code had not yet been built or installed.

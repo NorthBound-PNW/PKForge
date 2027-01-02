@@ -26,7 +26,7 @@ public sealed class PokeparkSocialService
 
     public ParkSocialState Load(DateTimeOffset? now = null)
     {
-        var current = now ?? DateTimeOffset.Now;
+        var current = now ?? global::PKForge.App.Services.DeviceTime.LocalDateTimeOffset;
         try
         {
             return Normalize(Read() ?? ParkSocialState.Empty(current), current);
@@ -51,7 +51,7 @@ public sealed class PokeparkSocialService
     /// <summary>Records a moment seen live: the journal gains a line and the pair's relationship moves.</summary>
     public void Witness(ParkMoment moment, string first, string second, DateTimeOffset? now = null)
     {
-        var current = now ?? DateTimeOffset.Now;
+        var current = now ?? global::PKForge.App.Services.DeviceTime.LocalDateTimeOffset;
         var known = moment with { FirstId = SoulOf(moment.FirstId), SecondId = SoulOf(moment.SecondId) };
         Save(ParkSocialSimulation.Witness(Load(current), known, first, second, current).State);
     }

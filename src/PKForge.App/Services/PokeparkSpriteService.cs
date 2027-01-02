@@ -1,5 +1,6 @@
 using System.Text;
 using System.Xml.Linq;
+using Microsoft.Maui.Networking;
 using PKForge.Domain;
 using SkiaSharp;
 
@@ -18,17 +19,23 @@ public sealed record ParkSpriteClip(SKBitmap Bitmap, SKRectI[] Sources, SKPoint[
 public sealed class PokeparkSpriteService
 {
     private const string Root = "https://raw.githubusercontent.com/PMDCollab/SpriteCollab/master/";
-    private const int Capacity = 64;
     private const int DiskCapacity = 200;
+    private static readonly bool LowMemoryDevice = IsLowMemoryDevice();
+    private static readonly int Capacity = LowMemoryDevice ? 8 : 64;
+    private static readonly int PortraitCapacity = LowMemoryDevice ? 64 : 512;
+    private static readonly long PixelCapacity = LowMemoryDevice ? 8_388_608 : 33_554_432;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(12) };
-    private readonly SemaphoreSlim _network = new(2);
+    private readonly SemaphoreSlim _network = new(LowMemoryDevice ? 1 : 2);
     private readonly object _gate = new();
     private readonly Dictionary<string, Sheet> _sheets = new();
     private readonly Dictionary<string, List<Action>> _pending = new();
     private readonly Dictionary<string, DateTime> _retryAfter = new();
     private readonly Dictionary<string, SKBitmap?> _portraits = new();
+    private readonly Queue<string> _portraitEviction = new();
     private readonly HashSet<string> _portraitLoads = new();
     private readonly ParkRetry _retry = new();
+    private long _cachedPixels;
+    private int _cacheGeneration;
 
     // Two sheets load at once, and the runtime can crash when two threads open the same library for the first
     // time together: the first one here opens the XML library, the other waits for it.
@@ -48,8 +55,63 @@ public sealed class PokeparkSpriteService
         public string Credits { get; } = credits;
         public Dictionary<string, Animation?> Animations { get; } = new(StringComparer.Ordinal);
         public HashSet<string> Loading { get; } = new(StringComparer.Ordinal);
+        public long CachedPixels { get; set; }
         /// <summary>When a painter last asked for it: the sheet unseen for longest goes first.</summary>
         public long Used { get; set; } = Environment.TickCount64;
+    }
+
+    private static bool IsLowMemoryDevice()
+    {
+#if ANDROID
+        try
+        {
+            using var manager = Android.App.Application.Context
+                .GetSystemService(Android.Content.Context.ActivityService) as Android.App.ActivityManager;
+            return manager is { LargeMemoryClass: > 0 and <= 256 };
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            PKForge.App.App.Trace($"Poképark cache using conservative Android budget: {error.GetType().Name}");
+            return true;
+        }
+#else
+        return false;
+#endif
+    }
+
+    public PokeparkSpriteService() => ArtMemory.OnTrim(this, TrimMemory);
+
+    private void TrimMemory()
+    {
+        lock (_gate)
+        {
+            _cacheGeneration++;
+            _sheets.Clear();
+            _portraits.Clear();
+            _portraitEviction.Clear();
+            _cachedPixels = 0;
+        }
+    }
+
+    private static long PixelCount(Animation? animation) =>
+        animation is null ? 0 : (long)animation.Bitmap.Width * animation.Bitmap.Height;
+
+    // Caller holds _gate. Entries can be evicted without disposing: a painter may still be
+    // holding a frame's immutable bitmap while the cache gives up its reference.
+    private void TrimSheets()
+    {
+        while (_sheets.Count > 0 && (_sheets.Count > Capacity || _cachedPixels > PixelCapacity))
+        {
+            var oldest = _sheets.MinBy(entry => entry.Value.Used);
+            _cachedPixels = Math.Max(0, _cachedPixels - oldest.Value.CachedPixels);
+            _sheets.Remove(oldest.Key);
+        }
+    }
+
+    private void TrimPortraits()
+    {
+        while (_portraits.Count > PortraitCapacity && _portraitEviction.TryDequeue(out var oldest))
+            _portraits.Remove(oldest);
     }
 
     // PMDCollab numbers forms its own way: ParkSprites maps PKHeX's forms to its folders, and
@@ -198,7 +260,8 @@ public sealed class PokeparkSpriteService
         if (portrait is null && !_portraitLoads.Contains(id) && (!known || _retry.Due(id, DateTime.UtcNow)))
         {
             _portraitLoads.Add(id);
-            _ = Task.Run(() => LoadPortraitAsync(key, emotion, id));
+            var generation = _cacheGeneration;
+            _ = Task.Run(() => LoadPortraitAsync(key, emotion, id, generation));
         }
         return (known, portrait);
     }
@@ -208,6 +271,7 @@ public sealed class PokeparkSpriteService
     {
         var key = Key(species, form, shiny);
         if (key is null) return;
+        int generation;
         lock (_gate)
         {
             if (_sheets.ContainsKey(key) || _retryAfter.TryGetValue(key, out var after) && after > DateTime.UtcNow) return;
@@ -218,9 +282,10 @@ public sealed class PokeparkSpriteService
             }
             if (_pending.Count >= Capacity) return;
             _pending[key] = [onLoaded];
+            generation = _cacheGeneration;
         }
         // Painters ask too: not even the opening of the files is done on their thread.
-        _ = Task.Run(() => LoadSheetAsync(key));
+        _ = Task.Run(() => LoadSheetAsync(key, generation));
     }
 
     private static string CacheFolder(string key) => Path.Combine(FileSystem.CacheDirectory, "pokepark-pmd-v1", key.Replace('/', '_'));
@@ -232,7 +297,7 @@ public sealed class PokeparkSpriteService
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private async Task LoadSheetAsync(string key)
+    private async Task LoadSheetAsync(string key, int generation)
     {
         Sheet? sheet = null;
         var idleFailed = false;
@@ -277,21 +342,36 @@ public sealed class PokeparkSpriteService
         {
             TrimDiskCache();
             _network.Release();
-            List<Action> listeners;
+            List<Action> listeners = [];
+            var accepted = false;
             lock (_gate)
             {
-                if (sheet is null) _retryAfter[key] = DateTime.UtcNow.AddMinutes(5);
-                else
+                if (generation == _cacheGeneration)
                 {
-                    sheet.Used = Environment.TickCount64;
-                    _sheets[key] = sheet;
-                    _retryAfter.Remove(key);
-                    if (idleFailed) _retry.Failed(PoseId(sheet, "Idle"), DateTime.UtcNow);
+                    accepted = true;
+                    if (sheet is null) _retryAfter[key] = DateTime.UtcNow.AddMinutes(5);
+                    else
+                    {
+                        sheet.Used = Environment.TickCount64;
+                        sheet.CachedPixels = sheet.Animations.Values.Sum(PixelCount);
+                        _sheets[key] = sheet;
+                        _cachedPixels += sheet.CachedPixels;
+                        _retryAfter.Remove(key);
+                        if (idleFailed) _retry.Failed(PoseId(sheet, "Idle"), DateTime.UtcNow);
+                        TrimSheets();
+                    }
                 }
-                // Frames can still be in use by a painter; SKBitmap's finalizer owns disposal.
-                while (_sheets.Count > Capacity) _sheets.Remove(_sheets.MinBy(s => s.Value.Used).Key);
-                listeners = _pending[key];
-                _pending.Remove(key);
+                // A memory trim can invalidate a load in flight. Retire its callback safely,
+                // but do not repopulate the cache with pre-trim native bitmaps.
+                if (_pending.Remove(key, out var queuedListeners) && queuedListeners is not null)
+                    listeners = queuedListeners;
+            }
+            if (!accepted && sheet is not null)
+            {
+                // This sheet was never published to a painter. Release its native frames now,
+                // rather than waiting for finalizers on the low-memory tablet.
+                foreach (var animation in sheet.Animations.Values)
+                    animation?.Bitmap.Dispose();
             }
             foreach (var listener in listeners)
                 try { listener(); } catch (Exception) { /* A closed view must not crash a background load. */ }
@@ -311,7 +391,15 @@ public sealed class PokeparkSpriteService
             lock (_gate)
             {
                 // A missing animation stays null: poses use their next choice from now on.
+                var oldPixels = PixelCount(sheet.Animations.GetValueOrDefault(name));
                 sheet.Animations[name] = animation;
+                if (_sheets.TryGetValue(sheet.Key, out var cached) && ReferenceEquals(cached, sheet))
+                {
+                    var newPixels = PixelCount(animation);
+                    sheet.CachedPixels += newPixels - oldPixels;
+                    _cachedPixels += newPixels - oldPixels;
+                    TrimSheets();
+                }
                 sheet.Loading.Remove(name);
                 Settle(PoseId(sheet, name), failed);
             }
@@ -335,13 +423,16 @@ public sealed class PokeparkSpriteService
         var durations = anim.Element("Durations")?.Elements("Duration").Select(d => Math.Clamp((int)d, 1, 600) * 1000 / 60).ToArray() ?? [];
         if (width is < 1 or > 512 || height is < 1 or > 512 || durations.Length is < 1 or > 64) return null;
         var png = await ReadAsync("sprite/" + sheet.Key, sheet.Directory, name + "-Anim.png", 4 * 1024 * 1024).ConfigureAwait(false);
-        using var data = SKData.CreateCopy(png);
-        using var codec = SKCodec.Create(data);
-        if (codec is null || codec.Info.Width != width * durations.Length ||
-            (codec.Info.Height != height && codec.Info.Height != height * 8) ||
-            (long)codec.Info.Width * codec.Info.Height > 1_048_576) return null;
-        var bitmap = SKBitmap.Decode(png);
-        if (bitmap is null) return null;
+        if (!AppBitmapDecoder.TryReadBounds(png, out var imageWidth, out var imageHeight)
+            || imageWidth != width * durations.Length
+            || (imageHeight != height && imageHeight != height * 8)
+            || (long)imageWidth * imageHeight > 1_048_576) return null;
+        var bitmap = AppBitmapDecoder.Decode(png, maxPixels: 1_048_576);
+        if (bitmap is null || bitmap.Width != imageWidth || bitmap.Height != imageHeight)
+        {
+            bitmap?.Dispose();
+            return null;
+        }
         var rows = bitmap.Height / height;
         var feet = new SKPoint[rows * durations.Length];
         Array.Fill(feet, new SKPoint(0, 4));
@@ -349,7 +440,7 @@ public sealed class PokeparkSpriteService
         {
             // PMD draws the shadow under the feet: its middle is where the Pokémon stands.
             var shadowPng = await ReadAsync("sprite/" + sheet.Key, sheet.Directory, name + "-Shadow.png", 1024 * 1024).ConfigureAwait(false);
-            using var shadow = SKBitmap.Decode(shadowPng);
+            using var shadow = AppBitmapDecoder.Decode(shadowPng, maxPixels: 1_048_576);
             if (shadow is not null && shadow.Width == bitmap.Width && shadow.Height == bitmap.Height)
             {
                 var pixels = shadow.Pixels;
@@ -371,7 +462,7 @@ public sealed class PokeparkSpriteService
         return new(bitmap, width, height, durations, durations.Sum(), feet, bounds);
     }
 
-    private async Task LoadPortraitAsync(string key, string emotion, string id)
+    private async Task LoadPortraitAsync(string key, string emotion, string id, int generation)
     {
         SKBitmap? portrait = null;
         var failed = false;
@@ -382,20 +473,32 @@ public sealed class PokeparkSpriteService
             Directory.CreateDirectory(directory);
             Touch(CacheFolder(key));
             var png = await ReadAsync("portrait/" + key, directory, emotion + ".png", 64 * 1024).ConfigureAwait(false);
-            portrait = SKBitmap.Decode(png);
-            if (portrait is { Width: not 40 } or { Height: not 40 }) portrait = null;
+            portrait = AppBitmapDecoder.Decode(png, maxPixels: 1_600);
+            if (portrait is { } decoded && (decoded.Width != 40 || decoded.Height != 40))
+            {
+                decoded.Dispose();
+                portrait = null;
+            }
             portrait?.SetImmutable();
         }
         catch (Exception ex) when (IsDownloadFailure(ex)) { failed = !IsMissing(ex); }
         finally
         {
             _network.Release();
+            var accepted = false;
             lock (_gate)
             {
-                _portraits[id] = portrait;
+                if (generation == _cacheGeneration)
+                {
+                    if (!_portraits.ContainsKey(id)) _portraitEviction.Enqueue(id);
+                    _portraits[id] = portrait;
+                    TrimPortraits();
+                    accepted = true;
+                }
                 _portraitLoads.Remove(id);
                 Settle(id, failed);
             }
+            if (!accepted) portrait?.Dispose();
         }
     }
 
@@ -470,11 +573,21 @@ public sealed class PokeparkSpriteService
             .Select(parts => parts[1].Trim()).Select(id => names.TryGetValue(id, out var name) ? name : id.StartsWith('<') ? "" : id)
             .Where(name => name.Length > 0).Distinct().ToArray();
 
+    private static bool HasInternet()
+    {
+        try { return Connectivity.Current.NetworkAccess is NetworkAccess.Internet or NetworkAccess.ConstrainedInternet; }
+        catch { return false; }
+    }
+
     private static async Task<byte[]> ReadAsync(string remote, string directory, string file, int limit)
     {
         var path = Path.Combine(directory, file);
         if (File.Exists(path) && new FileInfo(path).Length <= limit)
             return await File.ReadAllBytesAsync(path).ConfigureAwait(false);
+        // The park has bundled still sprites while these optional animations/portraits load.
+        // Fail immediately offline instead of making every resident wait for the 12-second HTTP timeout.
+        if (!HasInternet())
+            throw new HttpRequestException("Optional park art is not cached and the device is offline.");
         using var response = await Http.GetAsync(Root + (remote.Length > 0 ? remote + "/" : "") + file, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         if (response.Content.Headers.ContentLength > limit) throw new InvalidDataException("PMD asset exceeds size limit.");

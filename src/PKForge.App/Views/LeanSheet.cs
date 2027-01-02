@@ -1,3 +1,4 @@
+using PKForge.App.Services;
 using PKForge.Chrome;
 using SkiaSharp;
 
@@ -215,8 +216,6 @@ internal readonly struct LeanSheet(TouchArt art)
 
     // ── Icons ──────────────────────────────────────────────────────────────
 
-    private static readonly Dictionary<string, SKImage?> Own = new(StringComparer.Ordinal);
-
     /// <summary>An icon in the middle of a place: the page's own drawings in one colour, an emulator's in its colours when it has any.</summary>
     public void Emblem(string name, float x, float y, SKColor ink, float side = 32)
     {
@@ -226,18 +225,12 @@ internal readonly struct LeanSheet(TouchArt art)
             SaveDial.Icon(A, Path.GetFileNameWithoutExtension(PksmIcons.Asset(name)), x, V(y), ink, side > 36 ? 2 : side / 16);
             return;
         }
-        if (!Own.TryGetValue(name, out var image))
+        var image = PksmIconImageCache.Get(name, PksmIcons.Native, "lean-sheet", transform: bitmap =>
         {
-            try
-            {
-                using var bitmap = SKBitmap.Decode(PksmIcons.GetPng(name, PksmIcons.Native));
-                using var whole = bitmap is null ? null : SKImage.FromBitmap(bitmap);
-                var bounds = bitmap is null ? default : StoragePaint.OpaqueBounds(bitmap, new SKRectI(0, 0, bitmap.Width, bitmap.Height));
-                image = whole is null ? null : Kit.SubsetOf(whole, bounds.IsEmpty ? new SKRectI(0, 0, whole.Width, whole.Height) : bounds);
-            }
-            catch (Exception error) when (error is IOException or ArgumentException) { image = null; }
-            Own[name] = image;
-        }
+            var bounds = StoragePaint.OpaqueBounds(bitmap, new SKRectI(0, 0, bitmap.Width, bitmap.Height));
+            using var whole = SKImage.FromBitmap(bitmap);
+            return Kit.SubsetOf(whole, bounds.IsEmpty ? new SKRectI(0, 0, whole.Width, whole.Height) : bounds);
+        });
         if (image is null) return;
         // By whole steps of its own pixels when it is small, smoothed when it is a large drawing.
         var u = A.Page.Unit;

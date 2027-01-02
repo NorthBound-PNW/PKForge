@@ -19,12 +19,12 @@ public sealed class PokeparkNewsStore
 
     public void Add(IEnumerable<ParkNewsItem> news)
     {
-        lock (_gate) Write(ParkNews.Add(Book, news, DateTimeOffset.Now));
+        lock (_gate) Write(ParkNews.Add(Book, news, global::PKForge.App.Services.DeviceTime.LocalDateTimeOffset));
     }
 
     public void Keep(ParkNewsItem item, bool kept)
     {
-        lock (_gate) Write(ParkNews.Keep(Book, item, kept, DateTimeOffset.Now));
+        lock (_gate) Write(ParkNews.Keep(Book, item, kept, global::PKForge.App.Services.DeviceTime.LocalDateTimeOffset));
     }
 
     private ParkNewsItem[] Read()

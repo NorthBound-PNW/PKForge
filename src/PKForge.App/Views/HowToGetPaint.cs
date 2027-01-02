@@ -1,3 +1,4 @@
+using PKForge.App.Services;
 using SkiaSharp;
 
 namespace PKForge.App.Views;
@@ -42,20 +43,7 @@ internal static class HowToGetPaint
             "Event" => "event",
             _ => "special",
         };
-        lock (Kinds)
-        {
-            if (Kinds.TryGetValue(name, out var known)) return known;
-        }
-        SKImage? image = null;
-        try
-        {
-            using var stream = FileSystem.OpenAppPackageFileAsync($"ui/kinds/{name}.png").GetAwaiter().GetResult();
-            using var bitmap = SKBitmap.Decode(stream);
-            image = bitmap is null ? null : SKImage.FromBitmap(bitmap);
-        }
-        catch (Exception error) when (error is IOException or FileNotFoundException) { }
-        lock (Kinds) Kinds[name] = image;
-        return image;
+        return AppAssetImageCache.Get($"how-to-kind:{name}", $"ui/kinds/{name}.png");
     }
 
     // ── The list ───────────────────────────────────────────────────────────

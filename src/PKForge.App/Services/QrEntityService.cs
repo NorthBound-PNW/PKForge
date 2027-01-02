@@ -99,7 +99,7 @@ public static class QrEntityService
     {
         try
         {
-            using var decoded = SKBitmap.Decode(imageBytes);
+            using var decoded = AppBitmapDecoder.Decode(imageBytes);
             if (decoded is null) return null;
             using var scaled = ScaledForDecode(decoded);
             var rgba = TightRgba(scaled);

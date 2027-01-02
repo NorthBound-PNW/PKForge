@@ -155,6 +155,7 @@ internal sealed partial class SetupWizard
     private SKImage? _before;
     private SKImageInfo _info;
     private int _pieces;
+    private int _firstPaintLogged;
     private volatile bool _changed;
 
     private static readonly SaveCard Example = new(new DetectedSave("setup:example", "Black.sav", "Black", EmulatorKind.MelonDS, false, null, 5));
@@ -333,8 +334,14 @@ internal sealed partial class SetupWizard
 
     private void OnPaint(object? sender, SKPaintSurfaceEventArgs args)
     {
+        var trace = System.Threading.Interlocked.Exchange(ref _firstPaintLogged, 1) == 0;
+        if (trace) App.Trace("SetupWizard first PaintSurface enter");
         HomePage.StageEdge();
-        if (_over || _pacer is not { } pacer) return;
+        if (_over || _pacer is not { } pacer)
+        {
+            if (trace) App.Trace("SetupWizard first PaintSurface skipped");
+            return;
+        }
         pacer.Advance();
         if (_info.Size != args.Info.Size) _info = args.Info;
         if (_changed) { _changed = false; _pieces++; }
@@ -365,6 +372,7 @@ internal sealed partial class SetupWizard
 
         var speaking = _split <= 0 && !Told;
         pacer.Continue(_tweens.Count > 0 || speaking || Popping || _split <= 0 && _ask is { Count: 0 } && MotionSetting.Decorative);
+        if (trace) App.Trace("SetupWizard first PaintSurface done");
     }
 
     private void Hit(Places at, ReadOnlySpan<DialPoint> shape, Action<Ask> act)

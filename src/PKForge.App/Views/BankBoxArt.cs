@@ -17,6 +17,23 @@ public static class BankBoxArt
     // Who asked for a picture that is still loading, each once: a page paints many times in the meantime.
     private static readonly Dictionary<string, HashSet<Action>> Loading = new(StringComparer.Ordinal);
     private static readonly Lock Gate = new();
+    private static int _generation;
+
+    static BankBoxArt() => ArtMemory.OnTrim(Pictures, TrimMemory);
+
+    private static void TrimMemory()
+    {
+        Action[] waiters;
+        lock (Gate)
+        {
+            _generation++;
+            Pictures.Clear();
+            Averages.Clear();
+            waiters = [.. Loading.Values.SelectMany(values => values).Distinct()];
+            Loading.Clear();
+        }
+        foreach (var waiter in waiters) MainThread.BeginInvokeOnMainThread(waiter);
+    }
 
     // Wallpapers are pixel art: keep them crisp when scaled up.
     private static readonly SKSamplingOptions PixelSampling = new(SKFilterMode.Nearest, SKMipmapMode.None);
@@ -74,6 +91,7 @@ public static class BankBoxArt
 
     private static SKBitmap? Picture(string asset, Action invalidate)
     {
+        int generation;
         lock (Gate)
         {
             if (Pictures.TryGetValue(asset, out var cached)) return cached;
@@ -83,6 +101,7 @@ public static class BankBoxArt
                 return null;
             }
             Loading[asset] = [invalidate];
+            generation = _generation;
         }
         _ = Task.Run(async () =>
         {
@@ -90,21 +109,28 @@ public static class BankBoxArt
             try
             {
                 await using var stream = await FileSystem.OpenAppPackageFileAsync($"wallpapers/{asset}.png").ConfigureAwait(false);
-                bitmap = SKBitmap.Decode(stream);
+                bitmap = AppBitmapDecoder.Decode(stream);
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            catch (Exception error) when (error is not OutOfMemoryException)
             {
-                // Missing asset: the flat keeps standing in.
+                // Missing or unreadable asset: the flat keeps standing in.
             }
-            HashSet<Action>? waiters;
+            HashSet<Action>? waiters = null;
+            var accepted = false;
             lock (Gate)
             {
-                Loading.Remove(asset, out waiters);
-                bitmap?.SetImmutable();
-                Pictures[asset] = bitmap;
-                if (bitmap is not null) Averages[asset] = Average(bitmap);
+                if (generation == _generation)
+                {
+                    Loading.Remove(asset, out waiters);
+                    bitmap?.SetImmutable();
+                    Pictures[asset] = bitmap;
+                    if (bitmap is not null) Averages[asset] = Average(bitmap);
+                    accepted = true;
+                }
             }
-            MainThread.BeginInvokeOnMainThread(() => { foreach (var waiter in waiters ?? []) waiter(); });
+            if (!accepted) bitmap?.Dispose();
+            else if (waiters is { Count: > 0 })
+                MainThread.BeginInvokeOnMainThread(() => { foreach (var waiter in waiters) waiter(); });
         });
         return null;
     }

@@ -51,16 +51,7 @@ public sealed record PickerPreview(View? Panel, Action<PickItem?> OnHighlight)
 /// </summary>
 public sealed partial class PickerMenu : IPadHandler
 {
-    // Decoded row art by file path, shared by every picker: a list of 2000 items decodes each
-    // sprite once, and only when its row first scrolls into view.
-    private static readonly Dictionary<string, SKImage?> Icons = [];
-
-    // Icons are tinted with the theme's colours: a new colour scheme starts a fresh cache.
-    // The old images are not disposed here: a menu still on screen may be drawing them; once
-    // nothing holds them, their finalizer frees them.
-    static PickerMenu() => ColorTheme.Changed += () => { lock (Icons) Icons.Clear(); };
-
-    private readonly TaskCompletionSource<PickItem?> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
+     private readonly TaskCompletionSource<PickItem?> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly IReadOnlyList<PickItem> _all;
     private readonly string _title;
     private readonly Grid _host;
@@ -136,6 +127,11 @@ public sealed partial class PickerMenu : IPadHandler
         }
         UpdatePreview();
         _router?.Push(this);
+        ArtMemory.OnTrim(this, () =>
+        {
+            _lines.Clear();
+            Invalidate();
+        });
     }
 
     private List<PickItem> Filter(string query)
@@ -158,7 +154,12 @@ public sealed partial class PickerMenu : IPadHandler
     {
         var item = _filtered[index];
         if (_lines.TryGetValue(item, out var line)) return line;
-        line = new PickerLine(item.Name, item.Detail, IconOf(item.IconPath),
+        line = new PickerLine(item.Name, item.Detail, IconOf(item.IconPath, () =>
+            {
+                if (_closed) return;
+                _lines.Remove(item);
+                Invalidate();
+            }),
             item.TypeId is { } t ? TypeFacts.Name(t) : null,
             item.TypeId is { } tc ? InfoKit.TypeColor(tc).ToSKColor() : null,
             item.Category is { } k ? (int)k : null,
@@ -167,29 +168,17 @@ public sealed partial class PickerMenu : IPadHandler
         return line;
     }
 
-    private static SKImage? IconOf(string? path)
+    private static SKImage? IconOf(string? path, Action loaded)
     {
         if (string.IsNullOrEmpty(path)) return null;
-        lock (Icons)
+        return AppAssetImageCache.GetFile($"picker-row:{path}", path, bitmap =>
         {
-            if (Icons.TryGetValue(path, out var cached)) return cached;
-            SKImage? image = null;
-            try
-            {
-                using var bitmap = File.Exists(path) ? SKBitmap.Decode(path) : null;
-                if (bitmap is not null)
-                {
-                    // Cropped to the opaque pixels so the art fills its box in whole steps.
-                    var all = new SKRectI(0, 0, bitmap.Width, bitmap.Height);
-                    var bounds = StoragePaint.OpaqueBounds(bitmap, all);
-                    using var whole = SKImage.FromBitmap(bitmap);
-                    image = Kit.SubsetOf(whole, bounds.IsEmpty ? all : bounds);
-                }
-            }
-            catch (Exception) { image = null; }
-            Icons[path] = image;
-            return image;
-        }
+            // Cropped to opaque pixels so the art fills its box in whole steps.
+            var all = new SKRectI(0, 0, bitmap.Width, bitmap.Height);
+            var bounds = StoragePaint.OpaqueBounds(bitmap, all);
+            using var whole = SKImage.FromBitmap(bitmap);
+            return Kit.SubsetOf(whole, bounds.IsEmpty ? all : bounds);
+        }, loaded);
     }
 
     private PickerScene Scene()

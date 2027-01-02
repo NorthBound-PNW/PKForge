@@ -531,6 +531,23 @@ internal static class DialPictures
     private enum Kind { Hero, Logo, Icon }
     private static readonly Dictionary<(Kind Kind, string Game), SKImage?> Made = [];
     private static readonly Dictionary<(Kind, string), List<Action>> Loading = [];
+    private static readonly object Gate = new();
+    private static int _generation;
+
+    static DialPictures() => ArtMemory.OnTrim(Made, TrimMemory);
+
+    private static void TrimMemory()
+    {
+        Action[] waiters;
+        lock (Gate)
+        {
+            _generation++;
+            Made.Clear();
+            waiters = [.. Loading.Values.SelectMany(values => values).Distinct()];
+            Loading.Clear();
+        }
+        foreach (var waiter in waiters) MainThread.BeginInvokeOnMainThread(waiter);
+    }
 
     public static SKImage? Hero(string? game, Action ready) => Of(Kind.Hero, game, ready);
     public static SKImage? Logo(string? game, Action ready) => Of(Kind.Logo, game, ready);
@@ -540,19 +557,23 @@ internal static class DialPictures
     {
         if (string.IsNullOrEmpty(game)) return null;
         var key = (kind, game);
-        if (Made.TryGetValue(key, out var known)) return known;
-        // A page and its window may wait for the same one: each is told.
-        if (Loading.TryGetValue(key, out var waiting))
+        int generation;
+        lock (Gate)
         {
-            if (!waiting.Contains(ready)) waiting.Add(ready);
-            return null;
+            if (Made.TryGetValue(key, out var known)) return known;
+            if (Loading.TryGetValue(key, out var waiting))
+            {
+                if (!waiting.Contains(ready)) waiting.Add(ready);
+                return null;
+            }
+            Loading[key] = [ready];
+            generation = _generation;
         }
-        Loading[key] = [ready];
-        _ = LoadAsync(key);
+        _ = LoadAsync(key, generation);
         return null;
     }
 
-    private static async Task LoadAsync((Kind Kind, string Game) key)
+    private static async Task LoadAsync((Kind Kind, string Game) key, int generation)
     {
         SKImage? made = null;
         try
@@ -560,7 +581,7 @@ internal static class DialPictures
             made = await Task.Run(async () =>
             {
                 var path = await (key.Kind switch { Kind.Logo => GameArt.GetLogoAsync(key.Game), Kind.Icon => GameArt.GetIconAsync(key.Game), _ => GameArt.GetHeroAsync(key.Game) });
-                if (path is null || SKBitmap.Decode(path) is not { } whole) return null;
+                if (path is null || AppBitmapDecoder.Decode(path) is not { } whole) return null;
                 using (whole)
                 {
                     if (key.Kind != Kind.Logo) return SKImage.FromBitmap(whole);
@@ -573,9 +594,24 @@ internal static class DialPictures
                 }
             });
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
-        Made[key] = made;
-        if (!Loading.Remove(key, out var waiting) || made is null) return;
-        foreach (var ready in waiting) ready();
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            AppLog.Warn("dial-art", $"Could not load {key.Kind} art for {key.Game}: {error.Message}");
+        }
+
+        List<Action>? waiting = null;
+        var accepted = false;
+        lock (Gate)
+        {
+            if (generation == _generation)
+            {
+                Made[key] = made;
+                Loading.Remove(key, out waiting);
+                accepted = true;
+            }
+        }
+        if (!accepted) made?.Dispose();
+        else if (waiting is { Count: > 0 })
+            MainThread.BeginInvokeOnMainThread(() => { foreach (var ready in waiting) ready(); });
     }
 }

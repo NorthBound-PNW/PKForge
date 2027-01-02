@@ -124,6 +124,13 @@ public sealed record TuneLimits(TrainingKind Kind, int IvMax, int TrainingMax, i
             : new(TrainingKind.EVs, caps.IvMax, caps.EvMax, 510, 4);
     }
 
+    /// <summary>
+    /// HaX mode removes the modern EV aggregate legality cap, but not a game's per-stat storage limit.
+    /// Hardcore mode takes precedence and leaves the ordinary rules intact.
+    /// </summary>
+    public TuneLimits WithHaXMode(bool enabled, bool hardcore) =>
+        enabled && !hardcore && Kind == TrainingKind.EVs ? this with { TrainingTotal = null } : this;
+
     public static TuneLimits Awakening { get; } = new(TrainingKind.Awakening, 31, 200, null, 1);
     public static TuneLimits Grit { get; } = new(TrainingKind.Grit, 31, GritMath.Top, null, 1);
 

@@ -150,7 +150,7 @@ public sealed class PokewalkerStrolls(PokeparkService park, IBankService bank, I
         var types = HabitatCatalog.TypesFor(mon.Species, mon.Form);
         var fingerprint = source is null ? null : Fingerprint(source.Data);
         var seed = (uint)RandomNumberGenerator.GetInt32(1, int.MaxValue);
-        var now = DateTimeOffset.Now;
+        var now = global::PKForge.App.Services.DeviceTime.LocalDateTimeOffset;
         // The first reading anchors the new walk; started and anchored in one write under the lock.
         long? reading = WalkerSteps.Source == WalkerStepSource.Pedometer ? await WalkerSteps.ReadAsync(WalkerSteps.ReadTimeout).ConfigureAwait(false) : null;
         var state = await Task.Run(() => Update(s =>

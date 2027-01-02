@@ -16,7 +16,9 @@ public sealed class LegalityAssistService : ILegalityAssistService
 {
     public static LegalityAssistService Shared { get; } = new();
 
-    private static readonly GameStrings Strings = GameInfo.GetStrings("en");
+    // Shared is registered when the app starts; load PKHeX string tables only when a legality-assist action is used.
+    private static readonly Lazy<GameStrings> StringsData = new(() => GameInfo.GetStrings("en"));
+    private static GameStrings Strings => StringsData.Value;
 
     /// <summary>The suggestions "Fix all safe" may combine (ties go to the earlier one).</summary>
     private static readonly LegalityFix[] SafeOrder =

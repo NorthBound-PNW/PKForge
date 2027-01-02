@@ -21,7 +21,7 @@ public static class PokeparkMapArt
         await using var stream = await FileSystem.OpenAppPackageFileAsync(path).ConfigureAwait(false);
         await using var buffer = new MemoryStream();
         await stream.CopyToAsync(buffer).ConfigureAwait(false);
-        var bitmap = SKBitmap.Decode(buffer.ToArray()) ?? throw new InvalidDataException($"Invalid Poképark art: {path}");
+        var bitmap = AppBitmapDecoder.Decode(buffer.ToArray()) ?? throw new InvalidDataException($"Invalid Poképark art: {path}");
         if (bitmap.Width == map.Width && bitmap.Height == map.Height) return bitmap;
         bitmap.Dispose();
         throw new InvalidDataException($"{path} does not match the {map.Width}×{map.Height} map.");

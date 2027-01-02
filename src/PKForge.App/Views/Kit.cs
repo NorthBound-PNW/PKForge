@@ -209,14 +209,41 @@ public static class Kit
         return keys.Any(k => k is null) ? [] : [.. keys.OfType<SKImage>()];
     }
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SKImage?> KeyImages = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SKImage> KeyImages = new(StringComparer.Ordinal);
+    private static readonly bool UseVectorKeyArtFallback =
+        OperatingSystem.IsAndroid() && !OperatingSystem.IsAndroidVersionAtLeast(23);
+    private static int _vectorKeyFallbackLogged;
 
     /// <summary>A pad key's art in a canvas, tinted like the footer keys, for keys shown in a painted panel.</summary>
     internal static void PaintKey(SKCanvas c, string glyph, SKRect dest, SKColor? color = null)
     {
-        if (!KeyArt.TryGetValue(glyph, out var art) || KeyImage(art) is not { } image) return;
+        if (!KeyArt.TryGetValue(glyph, out var art)) return;
+        if (KeyImage(art) is not { } image)
+        {
+            PaintKeyFallback(c, glyph, dest, color ?? UiTokens.BagCyanEdge.ToSKColor());
+            return;
+        }
+
         using var tint = new SKPaint { ColorFilter = SKColorFilter.CreateBlendMode(color ?? UiTokens.BagCyanEdge.ToSKColor(), SKBlendMode.SrcIn) };
         c.DrawImage(image, dest, new SKSamplingOptions(SKFilterMode.Nearest, SKMipmapMode.None), tint);
+    }
+
+    /// <summary>
+    /// A vector key for older Android versions where Skia's PNG decoder stalls.
+    /// This keeps painted prompts legible without loading the optional pixel-art PNG.
+    /// </summary>
+    private static void PaintKeyFallback(SKCanvas c, string glyph, SKRect dest, SKColor fillColor)
+    {
+        if (dest.Width <= 0 || dest.Height <= 0) return;
+
+        using var fill = new SKPaint { Color = fillColor, IsAntialias = false, Style = SKPaintStyle.Fill };
+        var radius = MathF.Min(dest.Width, dest.Height) * 0.22f;
+        c.DrawRoundRect(dest, radius, radius, fill);
+
+        var size = MathF.Min(dest.Height * 0.62f, dest.Width * (glyph.Length > 1 ? 0.32f : 0.70f));
+        var fitted = SummaryInk.Fit(glyph, size, dest.Width * 0.84f, bold: true);
+        SummaryInk.Draw(c, fitted, dest.MidX, SummaryInk.Center(dest.MidY, size), size,
+            UiTokens.OnAccent.ToSKColor(), bold: true, align: SKTextAlign.Center);
     }
 
     /// <summary>Loads the art of these keys ahead of the drawing that shows them. Any thread.</summary>
@@ -228,15 +255,59 @@ public static class Kit
 
     private static SKImage? KeyImage(string name)
     {
-        if (KeyImages.TryGetValue(name, out var image)) return image;
+        // Android 5.x (API 21–22) can stall indefinitely inside SkiaSharp's PNG decoder,
+        // even with valid image bytes in managed memory. Key art is decorative; use the
+        // existing glyph UI and vector-painted key fallback on these API levels.
+        if (UseVectorKeyArtFallback)
+        {
+            if (System.Threading.Interlocked.Exchange(ref _vectorKeyFallbackLogged, 1) == 0)
+                App.Trace("Kit.KeyImage: Skia PNG decoding disabled on Android API below 23; using glyph fallback");
+            return null;
+        }
+
+        App.Trace($"Kit.KeyImage {name}: cache lookup enter");
+        if (KeyImages.TryGetValue(name, out var cached))
+        {
+            App.Trace($"Kit.KeyImage {name}: cache hit");
+            return cached;
+        }
+
+        SKImage image;
+        App.Trace($"Kit.KeyImage {name}: package open enter");
         try
         {
             using var stream = FileSystem.OpenAppPackageFileAsync($"ui/design/{name}.png").GetAwaiter().GetResult();
-            using var bitmap = SKBitmap.Decode(stream);
-            image = bitmap is null ? null : SKImage.FromBitmap(bitmap);
+            App.Trace($"Kit.KeyImage {name}: package open done");
+
+            // Copy the asset through managed memory, then decode through the Android BitmapFactory boundary.
+            App.Trace($"Kit.KeyImage {name}: package buffer enter");
+            using var buffer = new MemoryStream();
+            stream.CopyTo(buffer);
+            var encoded = buffer.ToArray();
+            App.Trace($"Kit.KeyImage {name}: package buffer done ({encoded.Length} bytes)");
+
+            App.Trace($"Kit.KeyImage {name}: bitmap decode enter");
+            using var bitmap = AppBitmapDecoder.Decode(encoded, maxPixels: 4096);
+            App.Trace($"Kit.KeyImage {name}: bitmap decode done ({bitmap?.Width ?? 0}x{bitmap?.Height ?? 0})");
+            if (bitmap is null)
+            {
+                App.Trace($"Kit.KeyImage {name}: decoder returned no bitmap; using text fallback");
+                return null;
+            }
+
+            image = SKImage.FromBitmap(bitmap);
+            App.Trace($"Kit.KeyImage {name}: SKImage creation done");
         }
-        catch (Exception error) when (error is IOException or FileNotFoundException) { image = null; }
-        return KeyImages.GetOrAdd(name, image);
+        catch (IOException error)
+        {
+            App.Trace($"Kit.KeyImage {name}: optional image read failed: {error}");
+            return null;
+        }
+
+        App.Trace($"Kit.KeyImage {name}: cache insert enter");
+        var result = KeyImages.GetOrAdd(name, image);
+        App.Trace($"Kit.KeyImage {name}: complete");
+        return result;
     }
 
     /// <summary>
@@ -245,8 +316,11 @@ public static class Kit
     /// </summary>
     public static Border GlyphKey(string glyph, Action? onTap = null)
     {
+        App.Trace($"Kit.GlyphKey {glyph}: enter");
         View face;
+        App.Trace($"Kit.GlyphKey {glyph}: KeysOf enter");
         var images = KeysOf(glyph);
+        App.Trace($"Kit.GlyphKey {glyph}: KeysOf done ({images.Length} images)");
         if (images.Length > 0)
         {
             var canvas = new SKCanvasView { InputTransparent = true };

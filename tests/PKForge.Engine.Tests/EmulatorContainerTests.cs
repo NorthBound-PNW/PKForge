@@ -75,6 +75,72 @@ public sealed class EmulatorContainerTests
         Assert.Equal(9999u, reopened.GetTrainer().Money);
     }
 
+    [Theory]
+    [InlineData(GameVersion.HG, "Pokemon HeartGold.dsv")]
+    [InlineData(GameVersion.Pt, "Pokemon Platinum.dsv")]
+    [InlineData(GameVersion.B, "Pokemon Black.dsv")]
+    [InlineData(GameVersion.B2, "Pokemon Black 2.dsv")]
+    public void PlannedDsGameSavesKeepRawAndDeSmuMEBatteryFileShapes(GameVersion game, string fileName)
+    {
+        // The target playthrough covers two Gen 4 and two Gen 5 DS titles.
+        // Test both raw battery data (melonDS-style) and the DeSmuME .dsv footer.
+        var raw = game is GameVersion.HG or GameVersion.Pt
+            ? CreateGen4Save(game)
+            : BlankSaveFile.Get(game, "PKForge", LanguageID.English).Write().ToArray();
+        var engine = new SaveEngine();
+
+        foreach (var withFooter in new[] { false, true })
+        {
+            var data = new byte[raw.Length + (withFooter ? 0x7A : 0)];
+            raw.CopyTo(data, 0);
+            if (withFooter)
+            {
+                data.AsSpan(raw.Length).Fill(0xA5);
+                "|-DESMUME SAVE-|"u8.CopyTo(data.AsSpan(data.Length - 16));
+            }
+
+            Assert.True(engine.Validate(data), $"{game}: original file should validate");
+            using var session = engine.OpenSession(data, fileName);
+            session.SetTrainer(session.GetTrainer() with { Money = 24680 });
+            var edited = session.Serialize().ToArray();
+
+            Assert.Equal(data.Length, edited.Length);
+            if (withFooter)
+                Assert.Equal(data[raw.Length..], edited[raw.Length..]);
+            Assert.True(engine.Validate(edited), $"{game}: edited file should validate");
+
+            using var reopened = engine.OpenSession(edited, fileName);
+            Assert.Equal(24680u, reopened.GetTrainer().Money);
+            Assert.Equal(edited, reopened.Serialize().ToArray());
+        }
+    }
+
+    /// <summary>
+    /// Constructs a full 512 KB Gen 4 cartridge image. PKHeX's parameterless SAV4
+    /// constructors are intentionally non-exportable scratch saves with separated
+    /// buffers; their extra-block checksum code expects a full 0x80000-byte image.
+    /// The second general partition carries the size/magic pair the retail parser uses.
+    /// </summary>
+    private static byte[] CreateGen4Save(GameVersion game)
+    {
+        const int partitionSize = 0x40000;
+        const int fileSize = 0x80000;
+        var generalSize = game == GameVersion.HG ? SAV4HGSS.GeneralSize : SAV4Pt.GeneralSize;
+        var bytes = new byte[fileSize];
+
+        // The save's second general partition is the one SaveUtil validates.
+        var secondGeneral = bytes.AsSpan(partitionSize, generalSize);
+        BinaryPrimitives.WriteUInt32LittleEndian(secondGeneral[^0x14..], 1); // major counter
+        BinaryPrimitives.WriteUInt32LittleEndian(secondGeneral[^0x10..], 1); // minor counter
+        BinaryPrimitives.WriteUInt32LittleEndian(secondGeneral[^0x0C..], (uint)generalSize);
+        BinaryPrimitives.WriteUInt32LittleEndian(secondGeneral[^0x08..], SAV4.MAGIC_JAPAN_INTL);
+
+        SAV4 save = game == GameVersion.HG ? new SAV4HGSS(bytes) : new SAV4Pt(bytes);
+        save.Version = game;
+        save.OT = "PKForge";
+        return save.Write().ToArray();
+    }
+
     private static byte[] CreateGameCubeGci(bool xd, string code)
     {
         // Blank GC constructors have no backing card container and cannot Write().

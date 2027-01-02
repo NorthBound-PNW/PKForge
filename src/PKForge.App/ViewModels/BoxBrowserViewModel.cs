@@ -563,7 +563,7 @@ public partial class BoxBrowserViewModel : ObservableObject, IBoxPager
 
     private void Written(string documentId)
     {
-        _written = (documentId, DateTimeOffset.Now);
+        _written = (documentId, DateTimeOffset.UtcNow);
         BumpMutationGeneration();
     }
 
@@ -1163,7 +1163,7 @@ public partial class BoxBrowserViewModel : ObservableObject, IBoxPager
                 var noted = _reading.ContinueWith(_ => _sessions.MarkWritten(documentId, candidate), TaskScheduler.Default);
                 _reading = noted.ContinueWith(static _ => { }, TaskScheduler.Default);
                 await noted;
-                _written = (documentId, DateTimeOffset.Now);
+                _written = (documentId, DateTimeOffset.UtcNow);
                 LoadedMeanwhile(engineSession, documentId);
             }
             Status = !receipt.Changed ? "No changes to save."

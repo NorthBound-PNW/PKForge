@@ -178,7 +178,7 @@ public sealed class WalkerStepService : Service
                 : OperatingSystem.IsAndroidVersionAtLeast(29) ? (int)ForegroundService.TypeManifest : 0;
             lock (_sync) _frame ^= 1;
             ServiceCompat.StartForeground(this, NoticeId, Build(notice), type);
-            lock (_sync) (_shown, _shownAt) = (notice, DateTimeOffset.Now);
+            lock (_sync) (_shown, _shownAt) = (notice, DateTimeOffset.UtcNow);
             if (notice is not null) LoadSprites(notice);
             return true;
         }
@@ -271,7 +271,7 @@ public sealed class WalkerStepService : Service
         {
             WalkerState state;
             WalkerNotice? notice;
-            var now = DateTimeOffset.Now;
+            var now = DateTimeOffset.UtcNow;
             lock (_sync)
             {
                 _queued = false;
@@ -312,7 +312,7 @@ public sealed class WalkerStepService : Service
                 if (Interlocked.Read(ref _latest) is not (var reading and >= 0) || reading == _written) return;
                 PokewalkerStrolls.CountSaved(reading);
                 Today(reading);
-                (_written, _writtenAt) = (reading, DateTimeOffset.Now);
+                (_written, _writtenAt) = (reading, DateTimeOffset.UtcNow);
             }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)

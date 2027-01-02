@@ -51,7 +51,7 @@ internal static class BoxWalls
             wall = await Task.Run(async () =>
             {
                 await using var stream = await FileSystem.OpenAppPackageFileAsync($"wallpapers/{asset}.png");
-                using var bitmap = SKBitmap.Decode(stream);
+                using var bitmap = AppBitmapDecoder.Decode(stream);
                 return bitmap is null ? null : new DialWall(SKImage.FromBitmap(bitmap), StoragePaint.AverageColor(bitmap));
             });
         }

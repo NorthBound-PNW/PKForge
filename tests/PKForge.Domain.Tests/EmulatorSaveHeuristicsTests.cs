@@ -30,7 +30,16 @@ public sealed class EmulatorSaveHeuristicsTests
     [InlineData("main", true)]
     [InlineData("game.dsv", true)]
     [InlineData("backup.BAK", true)]
+    [InlineData("Pokemon FireRed.sav", true)]
+    [InlineData("Pokemon Emerald.srm", true)]
+    [InlineData("Pokemon HeartGold.dsv", true)]
+    [InlineData("Pokemon Platinum.dsv", true)]
+    [InlineData("Pokemon Black 2.sav", true)]
     [InlineData("rom.gba", false)]
+    [InlineData("Pokemon Black.nds", false)]
+    [InlineData("game.state", false)]
+    [InlineData("game.state1", false)]
+    [InlineData("game.state.auto", false)]
     [InlineData("screenshot.png", false)]
     public void CandidateFileNameFilter(string name, bool expected) =>
         Assert.Equal(expected, EmulatorSaveHeuristics.IsCandidateFileName(name));

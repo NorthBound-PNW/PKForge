@@ -21,6 +21,20 @@ public sealed class HomeTitleView : SKCanvasView
     private const float SlideMs = 160, SlidePixels = 14;
 
     private static readonly Dictionary<string, (SKImage Image, SKRectI Ink)?> Pictures = [];
+    private static readonly HashSet<string> LoadingPictures = new(StringComparer.Ordinal);
+    private static readonly object PictureGate = new();
+    private static int _pictureGeneration;
+
+    static HomeTitleView() => ArtMemory.OnTrim(Pictures, TrimPictures);
+
+    private static void TrimPictures()
+    {
+        lock (PictureGate)
+        {
+            _pictureGeneration++;
+            Pictures.Clear();
+        }
+    }
     private readonly FrameInvalidator _frame;
     private readonly Stopwatch _slide = new();
     private SKPoint _from;
@@ -64,17 +78,48 @@ public sealed class HomeTitleView : SKCanvasView
 
     internal static (SKImage, SKRectI)? Picture(string name)
     {
-        if (Pictures.TryGetValue(name, out var known)) return known;
-        (SKImage, SKRectI)? picture = null;
-        try
+        int generation;
+        lock (PictureGate)
         {
-            using var stream = FileSystem.OpenAppPackageFileAsync($"ui/design/{name}.png").GetAwaiter().GetResult();
-            using var bitmap = SKBitmap.Decode(stream);
-            if (bitmap is not null) picture = (SKImage.FromBitmap(bitmap), InkOf(bitmap));
+            if (Pictures.TryGetValue(name, out var known)) return known;
+            if (!LoadingPictures.Add(name)) return null;
+            generation = _pictureGeneration;
         }
-        catch (Exception error) when (error is IOException) { AppLog.Warn("home", $"{name}: {error.Message}"); }
-        Pictures[name] = picture;
-        return picture;
+
+        _ = Task.Run(async () =>
+        {
+            SKImage? image = null;
+            SKRectI ink = default;
+            try
+            {
+                await using var stream = await FileSystem.OpenAppPackageFileAsync($"ui/design/{name}.png").ConfigureAwait(false);
+                using var bitmap = AppBitmapDecoder.Decode(stream);
+                if (bitmap is not null)
+                {
+                    image = SKImage.FromBitmap(bitmap);
+                    ink = InkOf(bitmap);
+                }
+            }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                AppLog.Warn("home", $"{name}: {error.Message}");
+            }
+
+            var accepted = false;
+            lock (PictureGate)
+            {
+                LoadingPictures.Remove(name);
+                if (generation == _pictureGeneration)
+                {
+                    Pictures[name] = image is null ? null : (image, ink);
+                    accepted = true;
+                }
+            }
+
+            if (!accepted) image?.Dispose();
+            if (!accepted || image is not null) ArtInvalidator.InvalidateAll();
+        });
+        return null;
     }
 
     private static SKRectI InkOf(SKBitmap bitmap)

@@ -15,14 +15,36 @@ public static class AutopilotArt
     private static readonly Dictionary<string, SKBitmap?> Heroes = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, SKBitmap?> Icons = new(StringComparer.Ordinal);
     private static readonly HashSet<string> Loading = new(StringComparer.Ordinal);
+    private static readonly HashSet<string> LoadingIcons = new(StringComparer.Ordinal);
     private static readonly List<Action> Waiters = [];
     private static readonly object Gate = new();
+    private static int _cacheGeneration;
+    private static int _iconGeneration;
 
-    // Icons are tinted with theme colors (PksmIcons): a new theme starts a new icon cache.
+    // Theme-tinted icon results and the larger game-art caches share the same low-memory lifetime.
     static AutopilotArt()
     {
-        ColorTheme.Changed += () => { lock (Gate) Icons.Clear(); };
-        ArtMemory.OnTrim(Gate, static () => { lock (Gate) { Games.Clear(); Heroes.Clear(); } });
+        ColorTheme.Changed += () =>
+        {
+            lock (Gate)
+            {
+                _iconGeneration++;
+                Icons.Clear();
+            }
+            ArtInvalidator.InvalidateAll();
+        };
+        ArtMemory.OnTrim(Gate, static () =>
+        {
+            lock (Gate)
+            {
+                _cacheGeneration++;
+                _iconGeneration++;
+                Games.Clear();
+                Heroes.Clear();
+                Icons.Clear();
+            }
+            ArtInvalidator.InvalidateAll();
+        });
     }
 
     /// <summary>The decoded icon for a game's art label; null while loading (then <paramref name="ready"/> runs) or when none is bundled.</summary>
@@ -44,18 +66,20 @@ public static class AutopilotArt
     private static SKBitmap? Load(Dictionary<string, SKBitmap?> cache, string kind, string? artLabel, Func<string, Task<string?>> find, Action? ready)
     {
         if (string.IsNullOrWhiteSpace(artLabel)) return null;
+        int generation;
         lock (Gate)
         {
             if (cache.TryGetValue(artLabel, out var bitmap)) return bitmap;
             if (ready is not null) Waiters.Add(ready);
             if (!Loading.Add(kind + artLabel)) return null;
+            generation = _cacheGeneration;
         }
         _ = Task.Run(async () =>
         {
             SKBitmap? decoded = null;
             try
             {
-                if (await find(artLabel).ConfigureAwait(false) is { } path) decoded = SKBitmap.Decode(path);
+                if (await find(artLabel).ConfigureAwait(false) is { } path) decoded = AppBitmapDecoder.Decode(path);
                 // Its image then shares the pixels instead of copying them.
                 decoded?.SetImmutable();
             }
@@ -64,41 +88,70 @@ public static class AutopilotArt
                 // No art: the caller draws its stand-in.
             }
             List<Action> waiters;
+            var accepted = false;
             lock (Gate)
             {
-                cache[artLabel] = decoded;
                 Loading.Remove(kind + artLabel);
+                if (generation == _cacheGeneration)
+                {
+                    cache[artLabel] = decoded;
+                    accepted = true;
+                }
                 waiters = [.. Waiters];
                 Waiters.Clear();
             }
+            if (!accepted) decoded?.Dispose();
             MainThread.BeginInvokeOnMainThread(() => { foreach (var w in waiters) w(); });
         });
         return null;
     }
 
-    /// <summary>A PKSM pixel icon, tinted, as a bitmap (decoded once per color theme: some tints are theme colors).</summary>
+    /// <summary>A PKSM pixel icon, tinted, as a bitmap. A cache miss loads off-thread and repaints active canvases.</summary>
     public static SKBitmap? Icon(string name, string tint = PksmIcons.White)
     {
         var key = $"{name}|{tint}|{ColorTheme.Version}";
+        int generation;
         lock (Gate)
         {
             if (Icons.TryGetValue(key, out var cached)) return cached;
+            if (!LoadingIcons.Add(key)) return null;
+            generation = _iconGeneration;
         }
-        SKBitmap? bitmap;
-        try
+
+        _ = Task.Run(async () =>
         {
-            if (name.StartsWith("ui:", StringComparison.Ordinal))
+            SKBitmap? bitmap = null;
+            try
             {
-                // A raw PKSM asset with its authored colors (checkboxes).
-                using var stream = FileSystem.OpenAppPackageFileAsync($"ui/pksm/{name[3..]}").GetAwaiter().GetResult();
-                bitmap = SKBitmap.Decode(stream);
+                if (name.StartsWith("ui:", StringComparison.Ordinal))
+                {
+                    // A raw PKSM asset with its authored colors (checkboxes).
+                    await using var stream = await FileSystem.OpenAppPackageFileAsync($"ui/pksm/{name[3..]}").ConfigureAwait(false);
+                    bitmap = AppBitmapDecoder.Decode(stream);
+                }
+                else bitmap = AppBitmapDecoder.Decode(PksmIcons.GetPng(name, tint));
+                bitmap?.SetImmutable();
             }
-            else bitmap = SKBitmap.Decode(PksmIcons.GetPng(name, tint));
-            bitmap?.SetImmutable();
-        }
-        catch { bitmap = null; }
-        lock (Gate) Icons[key] = bitmap;
-        return bitmap;
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                AppLog.Warn("autopilot-art", $"Could not load PKSM icon {name}: {error.Message}");
+            }
+
+            var accepted = false;
+            lock (Gate)
+            {
+                LoadingIcons.Remove(key);
+                if (generation == _iconGeneration)
+                {
+                    Icons[key] = bitmap;
+                    accepted = true;
+                }
+            }
+
+            if (!accepted) bitmap?.Dispose();
+            ArtInvalidator.InvalidateAll();
+        });
+        return null;
     }
 
     public static void DrawIcon(SKCanvas c, string name, SKRect r, string tint = PksmIcons.White, byte alpha = 0xFF)

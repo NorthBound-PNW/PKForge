@@ -106,7 +106,7 @@ public partial class BackupHistoryViewModel : ObservableObject
         _all.Clear();
         // With a save open, only its own restore points are listed: restoring writes into it.
         var open = _sessions.Current;
-        var now = DateTimeOffset.Now;
+        var now = global::PKForge.App.Services.DeviceTime.LocalDateTimeOffset;
         foreach (var info in await _backups.ListAsync())
         {
             if (open is not null && !info.BelongsTo(open.Document.DocumentId, open.Snapshot)) continue;

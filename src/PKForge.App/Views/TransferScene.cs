@@ -43,7 +43,7 @@ internal sealed class TransferScene : IDisposable
     public static TransferScene DuplicateInBank(IReadOnlyList<SlotSummary> members, ISpriteService sprites) =>
         new(TransferSceneKind.Duplicate, members, sprites, bdspStyle: false, () =>
         {
-            using var icon = SKBitmap.Decode(PksmIcons.GetPng("bank", PksmIcons.Ink));
+            using var icon = AppBitmapDecoder.Decode(PksmIcons.GetPng("bank", PksmIcons.Ink));
             return Task.FromResult(new CartridgeArt(Pksm.ButtonBlue, icon));
         }, null);
 
@@ -52,7 +52,7 @@ internal sealed class TransferScene : IDisposable
     {
         var plastic = SaveColors.For(save?.Identity?.ColorKey, generation).ToSKColor();
         SKBitmap? label = null;
-        try { if (save is not null && await GameArt.GetIconAsync(save).ConfigureAwait(false) is { } path) label = SKBitmap.Decode(path); }
+        try { if (save is not null && await GameArt.GetIconAsync(save).ConfigureAwait(false) is { } path) label = AppBitmapDecoder.Decode(path); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             // The cartridge's Poké Ball stands in.

@@ -12,7 +12,15 @@
     <ApplicationTitle>PKForge</ApplicationTitle>
     <ApplicationVersion>332</ApplicationVersion>
     <ApplicationDisplayVersion>3.3.2</ApplicationDisplayVersion>
-    <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
+    <!-- Fire HD 10 (2017) runs a 32-bit Android userspace (armeabi-v7a) despite its 64-bit SoC. -->
+    <RuntimeIdentifiers>android-arm</RuntimeIdentifiers>
+    <!-- This is a single-device appliance build: only the tablet's 32-bit ARM userspace is packaged.
+         Fire OS 5 is API 22; D8/desugaring are pinned for the legacy Java runtime. -->
+    <SupportedOSPlatformVersion>22.0</SupportedOSPlatformVersion>
+    <AndroidDexTool>d8</AndroidDexTool>
+    <AndroidEnableDesugar>true</AndroidEnableDesugar>
+    <!-- Keep the conservative JNI registration path explicit for repeatable legacy-device builds. -->
+    <AndroidEnableMarshalMethods>false</AndroidEnableMarshalMethods>
     <!-- The music is read straight from the APK, which needs it stored, not compressed. -->
     <AndroidStoreUncompressedFileExtensions>.ogg;$(AndroidStoreUncompressedFileExtensions)</AndroidStoreUncompressedFileExtensions>
   </PropertyGroup>
@@ -25,9 +33,12 @@
          otherwise expects assemblies in an app-private override directory and
          aborts before MAUI can start. -->
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
-    <!-- Android's Mono loader can mmap these embedded assembly DSOs only when
-         APK entries are stored, never ZIP-compressed. -->
-    <AndroidStoreUncompressedFileExtensions>.so;$(AndroidStoreUncompressedFileExtensions)</AndroidStoreUncompressedFileExtensions>
+    <AndroidEnableFastDeployment>false</AndroidEnableFastDeployment>
+    <!-- Keep the self-contained diagnostic package in the same single-store mode
+         used by release builds, rather than relying on IDE deployment. -->
+    <AndroidUseAssemblyStore>true</AndroidUseAssemblyStore>
+    <!-- The Mono loader memory-maps packaged assemblies/native payloads from the APK. -->
+    <AndroidStoreUncompressedFileExtensions>.dll;.so;$(AndroidStoreUncompressedFileExtensions)</AndroidStoreUncompressedFileExtensions>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="10.0.20" />

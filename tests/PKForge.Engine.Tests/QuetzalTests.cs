@@ -625,4 +625,14 @@ public sealed class QuetzalTests
         Assert.Throws<InvalidOperationException>(() =>
             session.ApplyEdit(0, 0, new EntityEdit(Ball: 64)));
     }
+
+    [Theory]
+    [InlineData(1373, 1020)] // Gouging Fire
+    [InlineData(1375, 1022)] // Iron Boulder
+    [InlineData(1376, 1023)] // Iron Crown
+    public void Indigo_Disk_species_ids_keep_their_national_identity(int storedSpecies, int nationalSpecies)
+    {
+        Assert.Equal((nationalSpecies, 0), QuetzalFormat.LookOf(storedSpecies));
+    }
+
 }

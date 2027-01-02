@@ -119,7 +119,7 @@ internal static class CardPictures
             _ => GameArt.GetIconAsync(label),
         }));
         if (path is null) return null;
-        using var read = SKBitmap.Decode(path);
+        using var read = AppBitmapDecoder.Decode(path);
         if (read is null) return null;
         using var whole = read.ColorType == SKColorType.Rgba8888 && read.AlphaType == SKAlphaType.Premul ? null : read.Copy(SKColorType.Rgba8888);
         var source = whole ?? read;
