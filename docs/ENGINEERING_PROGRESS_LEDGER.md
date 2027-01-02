@@ -224,3 +224,11 @@ undefined
 - Corrected the source verifier to use forward, method-specific boundaries. The Save Dial assertion now rejects decoding in the paint/request path and separately requires the decoder call to remain inside the Task.Run lambda. All three duplicated guard instances were corrected.
 - A boundary sanity check against the exact current production files passed for all four conditions (clock getter, API 22 calendar skip, no decode in request path, decode inside worker). This is not a substitute for executing the complete verifier or compiling Android.
 - The failed run did not reach Android compilation, APK packaging or APK compatibility verification. No APK was produced or approved for installation. The corrected verifier must pass in a new CI run before any install decision.
+
+
+## 2027-01-02 — Android compile follow-up (run #130, attempt 2)
+
+- Run #130 attempt 2 reran the failed job at `df48dc51c736fe800e264f3adca610c007120c4c`. All 2,696 Domain tests and all 3,112 Engine tests passed; the Fire HD 10 source verifier passed.
+- Android compilation then exposed two compile-time integration errors in the async-art retrofit: `PksmIconImageCache` used `ColorTheme` without importing its `PKForge.Chrome` namespace, and `DialEditor.Touch.Met.Badge` called `SaveDial.SmallPicture` without the now-required repaint callback.
+- Fix: explicitly import `PKForge.Chrome`; pass `ArtInvalidator.InvalidateAll` as the callback from the static DialEditor ribbon badge so a worker-loaded picture invalidates registered canvases on the UI thread, matching the existing async cache contract.
+- These are compile integration fixes, not a change to decoding behavior. No APK was produced by attempt 2; run CI again to validate both compilation and APK packaging/compatibility before considering any diagnostic installation.
