@@ -215,3 +215,8 @@ The MAUI 9 candidate now sets `<MauiVersion>9.0.120</MauiVersion>` and reference
 Added `scripts/verify_maui_package_line.py` and five Python unit tests. Immediately after solution restore, CI runs those tests and then inspects `src/PKForge.App/obj/project.assets.json`. The guard requires the expected MAUI package set at exactly 9.0.120 and every resolved `Microsoft.Extensions.*` package on major 9. Any missing MAUI package, MAUI 10 package mixed into the graph, or Microsoft.Extensions 10 package fails before Android compilation. This prevents a mixed restore from being mistaken for a valid MAUI 9 experiment.
 
 The actual resolved graph is not yet known; it can only be confirmed by running restore in the GitHub Actions environment. Even a clean MAUI 9 graph and green build would not demonstrate tablet startup. No APK from this candidate has been installed.
+
+
+### MAUI 9 support status: diagnostic experiment only
+
+MAUI 9 reached end of support on May 12, 2026; the official support policy lists 9.0.120 as its final servicing release. The current MAUI 9.0.120 pin is strictly a diagnostic compatibility experiment based on upstream issue #34375, not a supported release configuration. Do not merge this package line into the default branch, publish a production release, or leave the app on MAUI 9 for long-term use. If it does improve the Fire HD 10 startup, treat that as evidence of a MAUI 10 regression and use it to select a supported remediation path; it is not itself the final fix.
