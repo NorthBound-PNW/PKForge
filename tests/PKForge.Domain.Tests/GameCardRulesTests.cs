@@ -91,18 +91,22 @@ public sealed class GameCardRulesTests : IDisposable
     }
 
     [Fact]
-    public void TheLockIsKeptAndAnOlderFileHasNone()
+    public async Task TheLockIsKeptAndAnOlderFileHasNone()
     {
         Directory.CreateDirectory(_root);
         var path = Path.Combine(_root, "identities.json");
         new JsonSaveIdentityStore(path).Set(new SaveIdentity("doc", Locked: true));
-        var kept = new JsonSaveIdentityStore(path).Get("doc");
+        var reopened = new JsonSaveIdentityStore(path);
+        await reopened.WhenLoaded;
+        var kept = reopened.Get("doc");
         Assert.True(kept?.Locked);
         Assert.False(kept!.IsEmpty);
         Assert.True(SaveIdentityResolver.Resolve(SaveIdentityRules.Guess("Platinum", 4, "p.sav", null, "p"), kept).IsLocked);
 
         File.WriteAllText(path, File.ReadAllText(path).Replace("\"Locked\": true", "\"Hidden\": true").Replace("\"Locked\":true", "\"Hidden\":true"));
-        Assert.False(new JsonSaveIdentityStore(path).Get("doc")?.Locked ?? false);
+        var older = new JsonSaveIdentityStore(path);
+        await older.WhenLoaded;
+        Assert.False(older.Get("doc")?.Locked ?? false);
     }
 
     // ── Which game ──────────────────────────────────────────────────────────
