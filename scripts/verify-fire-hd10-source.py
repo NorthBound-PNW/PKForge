@@ -44,6 +44,7 @@ if "Task.Run(() => GetPng(name, tint), cancellationToken)" not in icon_source:
     problems.append("PksmIcons.Source: synchronous package read/tint/decode can run on the UI thread")
 
 # Clock formatting must not execute on the first Skia paint/cache miss.
+ds_kit = (APP / "Views" / "DsKit.cs").read_text(encoding="utf-8")
 device_time = (APP / "Services" / "DeviceTime.cs").read_text(encoding="utf-8")
 clock_start = device_time.find("public static string ClockText")
 clock_end = device_time.find("/// <summary>A localized month/day label", clock_start)
