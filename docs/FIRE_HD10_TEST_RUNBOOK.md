@@ -149,3 +149,8 @@ The diagnostic branch may test MAUI 9.0.120 packages against the .NET 10 Android
 ### MAUI version pin and restore-graph verification
 
 The isolation candidate must set `MauiVersion` as well as the explicit Controls PackageReference so all workload-provided MAUI NuGet packages use the same version. CI must run `tests/test_verify_maui_package_line.py` and `scripts/verify_maui_package_line.py` against the app's restored `obj/project.assets.json` immediately after restore. The package guard requires MAUI Controls, Controls Build Tasks, Controls Core, Controls Xaml, Core, Essentials, Graphics and Resizetizer at exactly 9.0.120, and all resolved Microsoft.Extensions packages at major 9. A restore graph that contains any other MAUI package version or Microsoft.Extensions major 10 does not qualify as this experiment. Only after that guard passes should test/build/APK gates be considered.
+
+
+### MAUI 9 source-compatibility bridge validation
+
+When testing MAUI 9.0.120 packages under the .NET 10 Android workload, application source may still depend on MAUI 10 API names. The current isolation branch uses a conditional symbol only when `MauiVersion=9.0.120`. Its animation wrappers delegate to MAUI 9's existing `FadeTo`, `TranslateTo`, and `ScaleTo` methods and preserve the `Task<bool>` result. Its navigation helper reads the internal MAUI 9 NavigationType value by reflection only in that diagnostic configuration; MAUI 10 uses the public property. The helper must preserve Push vs Pop/PopToRoot/Remove semantics. CI must run `tests/test_maui9_source_compat.py` before the app build. Verify that no MAUI 9 compatibility adapter is compiled when `MauiVersion` is not 9.0.120, and do not promote the unsupported MAUI 9 package line to production.
