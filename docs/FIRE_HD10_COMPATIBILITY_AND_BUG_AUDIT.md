@@ -167,3 +167,10 @@ The diagnostic branch now instruments:
 - the return from `MauiAppBuilder.Build()`.
 
 The instrumentation is guarded by `#if DIAGNOSTIC` and was committed as `e60c4de838c454132ae40bf28e32d7fb5e1d3876`. It preserves and invokes the original initializer registrations; it is intended to identify the exact blocked phase rather than alter startup behavior. This commit has not yet completed CI/build validation and no APK from it has been produced. The previous Run #131 APK is still the only permitted diagnostic install. No original app, RetroArch installation or save data is to be touched.
+
+
+### Run #137 artifact verification and install decision
+
+Run #137 on the working-branch head `43ead3b34fa34754942b49628acd25310d245841` passed all 2,696 Domain tests, all 3,113 Engine tests, the Fire HD 10 source verifier, Android compilation (0 warnings/errors), and the APK compatibility verifier. The packaged diagnostic app is `org.pkforge.app.diag53266328615a1`, minSdk 22, targetSdk 36, `largeHeap=true`, and contains only ARMv7 native libraries; all 14 native libraries are stored uncompressed and the managed assembly store is embedded. The artifact ZIP digest matched GitHub's SHA-256 metadata after download; APK SHA-256 is `c91cf588b74f34035f5d92a192eb852a38e3aa306cb4d5dbcd86a0747a651265`.
+
+This APK contains tracing around MAUI's service-provider construction and each registered `IMauiInitializeService`, but does not change the underlying startup behavior. Since Run #131 already froze inside `MauiAppBuilder.Build()`, this artifact is not a high-confidence Home-screen candidate. It has not been installed; Run #131 remains the only installed diagnostic package. Do not replace it until a targeted startup correction gives a materially better chance of reaching responsive Home.
