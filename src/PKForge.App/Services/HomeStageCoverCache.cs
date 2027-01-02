@@ -46,7 +46,9 @@ internal static class HomeStageCoverCache
             generation = _generation;
         }
 
-        _ = LoadAsync(key, generation, load);
+        // Invoke the loader itself on a worker: an async delegate may perform file checks or
+        // start a platform asset open synchronously before reaching its first await.
+        _ = Task.Run(() => LoadAsync(key, generation, load));
         return null;
     }
 

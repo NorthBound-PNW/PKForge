@@ -69,3 +69,11 @@ undefined
 - Replaced HomePage.Stage's static cover dictionary with HomeStageCoverCache: 48-entry cap, synchronization, request deduplication, waiter fan-out and generation fences on trim. The old cache raced UI reads against background writes.
 - Replaced SaveDial.Edit.SmallPicture's synchronous file decode in ribbon paint with a worker loader. Its 48-entry native image cache is trim-registered and generation fenced; old action-layer references are dropped when memory pressure occurs, and completion calls the editor's own Redraw/Arrived lifecycle.
 - ArtMemory now catches non-OOM logging failures while continuing remaining cache releases and invalidates active surfaces after trim.
+
+
+## 2027-01-02 follow-up: keep async asset bootstrap off the render thread
+
+- Fixed an async-startup trap in AppAssetImageCache.Get: invoking an async lambda can execute its initial platform asset-open call synchronously before the first await completes. The whole packaged-asset open now begins inside Task.Run.
+- Made GameIcons.OfAsync resolve custom/bundled art paths on a worker. GameArt performs file checks and can begin a packaged-file open before its first asynchronous suspension; those operations must not start from a paint callback.
+- Made HomeStageCoverCache start the supplied loader on a worker, rather than trusting that an arbitrary async delegate yields before doing work.
+- Added source-guard assertions for all three worker-entry contracts. These are source-level regression checks; current-head CI and Fire HD 10 physical acceptance remain outstanding.

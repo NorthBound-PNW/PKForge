@@ -66,3 +66,12 @@ undefined
 - Home save-cover images previously lived in a static, unsynchronized and unbounded dictionary while background workers wrote to it. They now use a 48-entry cache with a shared lock, load deduplication, callback fan-out and memory-trim generation fencing.
 - Save Dial ribbon thumbnails previously opened/decoded their file path synchronously from the render callback and remained in an unbounded static dictionary. They now load on a worker, cap at 48 entries, preserve their opaque source rectangle, notify the editor when ready, and discard/dispose results that finish after memory trim. The editor's cached action layer is dropped on trim so it cannot pin the old SKImage.
 - ArtMemory now protects the rest of the keeper loop even if writing its error log throws, and schedules a repaint after all trim callbacks have run.
+
+
+### Async cache bootstrap must start off the UI thread
+
+A method marked async is not automatically non-blocking at its call site: its body runs synchronously until the first incomplete await. AppAssetImageCache.Get previously passed an async delegate to its worker cache, but LoadAsync invoked that delegate directly from the caller. Because the initial OpenAppPackageFileAsync call may complete synchronously, packaged asset access could begin on the Skia render/UI thread. This has been corrected by placing invocation of the whole packaged-asset loader inside Task.Run.
+
+The same boundary existed in GameIcons.OfAsync: GameArt path resolution does synchronous file checks and can begin opening a packaged asset before its first await. Both overloads now start path resolution on a worker. HomeStageCoverCache also now starts its supplied loader on a worker, making its contract safe even if a future loader performs synchronous setup before yielding.
+
+The source guard now checks these three contracts. This reduces a concrete class of avoidable UI stalls; it does not establish that all app image decode paths or the tablet's full startup are now validated.

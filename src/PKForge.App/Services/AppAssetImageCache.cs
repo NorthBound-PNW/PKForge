@@ -36,11 +36,13 @@ internal static class AppAssetImageCache
     public static SKImage? Get(string key, string assetPath, Func<SKBitmap, SKImage?>? transform = null, Action? loaded = null)
     {
         if (string.IsNullOrWhiteSpace(assetPath)) return null;
-        return GetCore(key, async () =>
+        // OpenAppPackageFileAsync may complete synchronously. Task.Run must wrap the invocation,
+        // not merely the continuation, or package I/O can still begin on the render/UI thread.
+        return GetCore(key, () => Task.Run(async () =>
         {
             await using var stream = await FileSystem.OpenAppPackageFileAsync(assetPath).ConfigureAwait(false);
             return AppBitmapDecoder.Decode(stream);
-        }, transform, loaded);
+        }), transform, loaded);
     }
 
     /// <summary>Loads a file path on a worker; intended for row/icon art selected by user data.</summary>

@@ -311,6 +311,21 @@ if "using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, File
 
 
 asset_cache = (APP / "Services" / "AppAssetImageCache.cs").read_text(encoding="utf-8")
+if "return GetCore(key, () => Task.Run(async () =>" not in asset_cache:
+    problems.append("AppAssetImageCache.Get: packaged-asset open can start synchronously on the UI/render thread")
+if "await FileSystem.OpenAppPackageFileAsync(assetPath).ConfigureAwait(false)" not in asset_cache:
+    problems.append("AppAssetImageCache.Get: packaged asset loader is missing its async platform open")
+
+game_icons_source = (APP / "Services" / "GameIcons.cs").read_text(encoding="utf-8")
+for marker in ("Task.Run(async () =>", "GameArt.GetIconAsync(save).ConfigureAwait(false)",
+               "GameArt.GetIconAsync(game).ConfigureAwait(false)"):
+    if marker not in game_icons_source:
+        problems.append(f"GameIcons.OfAsync: path resolution may start on the UI thread: {marker}")
+
+home_cover_cache = (APP / "Services" / "HomeStageCoverCache.cs").read_text(encoding="utf-8")
+if "_ = Task.Run(() => LoadAsync(key, generation, load));" not in home_cover_cache:
+    problems.append("HomeStageCoverCache.Get: async loader invocation is not moved off the render thread")
+
 for marker in ("Dictionary<string, List<Action>> Waiters", "public static SKImage? GetFile(",
                "public static SKImage? GetGenerated(", "MainThread.BeginInvokeOnMainThread"):
     if marker not in asset_cache:

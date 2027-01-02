@@ -25,9 +25,23 @@ public static class GameIcons
     }
 
     /// <summary>A save's picture: the player's own, else its game's; null when there is none.</summary>
-    public static async Task<SKImage?> OfAsync(DetectedSave? save) => save is null ? null : await ReadAsync(await GameArt.GetIconAsync(save));
+    public static Task<SKImage?> OfAsync(DetectedSave? save) => save is null
+        ? Task.FromResult<SKImage?>(null)
+        : Task.Run(async () =>
+        {
+            // GameArt may synchronously test/open packaged files before its first await.
+            // Start that work on a worker too; ReadAsync's bitmap decode is also worker-loaded.
+            var path = await GameArt.GetIconAsync(save).ConfigureAwait(false);
+            return await ReadAsync(path).ConfigureAwait(false);
+        });
 
-    public static async Task<SKImage?> OfAsync(string? game) => game is null ? null : await ReadAsync(await GameArt.GetIconAsync(game));
+    public static Task<SKImage?> OfAsync(string? game) => game is null
+        ? Task.FromResult<SKImage?>(null)
+        : Task.Run(async () =>
+        {
+            var path = await GameArt.GetIconAsync(game).ConfigureAwait(false);
+            return await ReadAsync(path).ConfigureAwait(false);
+        });
 
     /// <summary>One picture a save, in their order.</summary>
     public static Task<SKImage?[]> OfAllAsync(IEnumerable<DetectedSave?> saves) => Task.WhenAll(saves.Select(OfAsync));
