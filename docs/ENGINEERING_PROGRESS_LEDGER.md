@@ -189,3 +189,12 @@ undefined
 
 - The new setup-overlay completion barrier references SetupWizard from ColorThemeSetting, which is in a sibling namespace. The project has no global using for PKForge.App.Views, so an explicit using was added.
 - Added a source-guard check to catch removal of that import.
+
+
+## 2027-01-02 follow-up: preserve loaded save identities during archive restore
+
+- Manual run #127 on the then-current commit passed dependency restore but Domain tests exposed two stale synchronous test reads: GameCardRulesTests and CustomGameArtTests reopened JsonSaveIdentityStore and called its deliberately cache-only Get before WhenLoaded completed. Updated both tests to await the load contract rather than making the startup read block again.
+- Audited the same asynchronous contract in production consumers. DataArchive.Restore is an explicit synchronous import operation and compares incoming identities against the current device's identities. It now waits for JsonSaveIdentityStore.WhenLoaded before checking whether an incoming identity already exists. This closes a real race where the not-yet-loaded cache could make an existing local customization appear absent and allow archive data to replace it.
+- The existing DataArchiveTests.ImportMergesAndNeverOverwritesWhatIsHere regression verifies that an identity already on the device remains the winner during import.
+- Run #127 (53247986241, commit 7d785520e264cc07b14b2a9049480a5baf55624a) failed in Domain tests before Engine tests, source verification or Android compilation: 2,694 passed and two tests failed on the premature cache reads. Its result does not validate the subsequent corrections.
+- Current unvalidated PR head after these corrections: 3b547f7579354362929611a40f82770225627c42. A new run against this exact head is required. No APK has been produced or approved for installation.
