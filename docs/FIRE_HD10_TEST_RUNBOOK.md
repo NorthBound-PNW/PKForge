@@ -139,3 +139,8 @@ These boundaries prevent the verifier from reporting correct background work as 
 ### .NET 10 legacy API 22 desugaring qualification
 
 For this Fire OS 5 / API 22 target, record the .NET Android workload version and inspect the Java default-interface-method/desugaring compatibility of every startup dependency. .NET 10 still supports API 21, but Microsoft recommends API 24+ to avoid desugaring runtime crashes; a green build does not validate this runtime path. Keep `AndroidEnableMarshalMethods=false` (the documented .NET 10 startup-hang workaround) unless a separate evidence-based change is justified. Do not change the minimum API to 24 because the Fire HD 10 would become ineligible. Any decision to disable desugaring or move to a different .NET/MAUI runtime must be tested against the exact API 22 device before it is considered a fix.
+
+
+### MAUI 9.0.120 framework-isolation build
+
+The diagnostic branch may test MAUI 9.0.120 packages against the .NET 10 Android workload while retaining `net10.0-android` and API 22. This is intended to isolate the MAUI 10 host/DI additions after a similar upstream MAUI 10.0.20 startup-hang report. After restore, inspect the full resolved graph and confirm `Microsoft.Maui.Controls`, `Microsoft.Maui.Core`, `Microsoft.Maui.Essentials`, `Microsoft.Maui.Graphics`, and `Microsoft.Extensions.DependencyInjection` resolve to the MAUI 9.0.120 / Microsoft.Extensions 9.0.x family. If any MAUI 10.0.x or Extensions 10.0.x package remains, this experiment does not isolate the framework/DI line and must not be described as such. Require all normal tests, source verification, Android build and APK checks. Do not install until the exact artifact is verified and the changed dependency graph gives a strong startup rationale.
