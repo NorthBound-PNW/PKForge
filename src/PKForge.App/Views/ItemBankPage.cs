@@ -144,7 +144,7 @@ public sealed partial class ItemBankPage : ContentPage, IPadHandler
         base.OnNavigatedFrom(args);
         // A new page is pushed on each visit: once this one is popped (not merely covered),
         // its read-only game session and decoded art go with it.
-        if (args.NavigationType is NavigationType.Pop or NavigationType.PopToRoot or NavigationType.Remove) Release();
+        if (NavigatedFromCompat.IsPopOrPopToRootOrRemove(args)) Release();
     }
 
     private void Release()
