@@ -54,3 +54,8 @@ undefined
 - PadMenu now starts semantic PKSM icon loads on a worker and rebuilds its cached line when the corresponding image arrives. CryButton, SymbolArt and LeanSheet native emulator icons share the same worker cache.
 - PickerMenu row files now use the shared worker file decoder. The row model is evicted and rebuilt when the image is ready, including after a trim-invalidated load.
 - PksmIcons now holds its cache lock only for dictionary lookups/insertion, not package I/O or tinting; theme changes and memory trim advance its generation and clear encoded PNG bytes.
+
+
+### Active menu row image references
+
+- The shared cache could drop its dictionary reference while live PadMenu/PickerMenu row models still held the same SKImages. Both open menu types now register with ArtMemory: PadMenu clears semantic icon references and rebuilds them on the next paint; PickerMenu clears its per-item row map and lazily recreates visible rows.

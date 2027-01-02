@@ -89,23 +89,17 @@ public sealed partial class PadMenu : IPadHandler, IPadSounds
         };
         _lines = new PadMenuLine[options.Length];
         for (var i = 0; i < options.Length; i++) _lines[i] = MakeLine(i);
-
-        PadMenuLine MakeLine(int index)
+        ArtMemory.OnTrim(this, () =>
         {
-            var option = _options[index];
-            var icon = option.Game ?? option.Mon ?? IconOf(option.IconPath, () =>
+            for (var i = 0; i < _options.Length; i++)
             {
-                if (_closed) return;
-                _lines[index] = MakeLine(index);
-                _canvas.InvalidateSurface();
-            });
-            return new PadMenuLine(option.Label, option.Detail, icon,
-                option.IconPath is null && option.Mon is null && option.Game is null ? option.Glyph : null,
-                option.Accent is { } accent ? accent.ToSKColor() : null,
-                Mon: option.Mon is not null && option.Game is null,
-                Name: option.Game is null ? option.IconPath : null,
-                Game: option.Game is not null);
-        }
+                var option = _options[i];
+                if (option.Mon is null && option.Game is null && option.IconPath is { } icon && !icon.Contains('/'))
+                    _lines[i] = _lines[i] with { Icon = null };
+            }
+            _canvas.InvalidateSurface();
+        });
+
         // B cancels a question, closes a message, and goes back from a menu: the hint says which.
         _leave = options.Any(option => option.Label == "Cancel") ? "Cancel" : options.Length == 1 ? "Close" : "Back";
         _index = Math.Clamp(start, 0, Math.Max(0, options.Length - 1));
@@ -125,6 +119,23 @@ public sealed partial class PadMenu : IPadHandler, IPadSounds
         PerfTrace.UntilIdle($"menu.open[{options.Length}]", host.Dispatcher);
     }
 
+    private PadMenuLine MakeLine(int index)
+    {
+        var option = _options[index];
+        var icon = option.Game ?? option.Mon ?? IconOf(option.IconPath, () =>
+        {
+            if (_closed) return;
+            _lines[index] = MakeLine(index);
+            _canvas.InvalidateSurface();
+        });
+        return new PadMenuLine(option.Label, option.Detail, icon,
+            option.IconPath is null && option.Mon is null && option.Game is null ? option.Glyph : null,
+            option.Accent is { } accent ? accent.ToSKColor() : null,
+            Mon: option.Mon is not null && option.Game is null,
+            Name: option.Game is null ? option.IconPath : null,
+            Game: option.Game is not null);
+    }
+
     /// <summary>A semantic PKSM icon, loaded on a worker and cropped to its opaque pixels.</summary>
     private static SKImage? IconOf(string? name, Action loaded)
     {
@@ -142,6 +153,12 @@ public sealed partial class PadMenu : IPadHandler, IPadSounds
     {
         args.Surface.Canvas.Clear(SKColors.Transparent);
         if (_board is { } board) { board.Paint(args.Surface.Canvas, args.Info, PaintTouch); return; }
+        for (var i = 0; i < _options.Length; i++)
+        {
+            var option = _options[i];
+            if (_lines[i].Icon is null && option.Mon is null && option.Game is null && option.IconPath is { } icon && !icon.Contains('/'))
+                _lines[i] = MakeLine(i);
+        }
         var scene = new PadMenuScene(_title, _message, _lines, _columns, _index, _scroll, _leave, _messagePage);
         _hits = _dial ? SaveDial.PaintAsk(args.Surface.Canvas, args.Info, scene) : PadMenuCard.Paint(args.Surface.Canvas, args.Info, scene);
         // The first paint learns how many rows fit; keep the cursor's row in view. After that

@@ -330,8 +330,12 @@ if "AppAssetImageCache.GetFile(" not in (APP / "Views" / "PickerMenu.cs").read_t
 pksm_icons = (APP / "Views" / "PksmIcon.cs").read_text(encoding="utf-8")
 if "ArtMemory.OnTrim(Png, TrimPng)" not in pksm_icons or "generation == _generation" not in pksm_icons:
     problems.append("PksmIcon.cs: PNG byte cache is not memory-trim/generation safe")
-if "lock (Gate)" in pksm_icons[pksm_icons.find("public static byte[] GetPng"):pksm_icons.find("public static ImageSource Source")].split("byte[] raw;")[1]:
-    problems.append("PksmIcon.GetPng: cache gate is held across packaged file I/O or tinting")
+pksm_method = pksm_icons[pksm_icons.find("public static byte[] GetPng"):pksm_icons.find("public static ImageSource Source")]
+raw_at = pksm_method.find("byte[] raw;")
+result_at = pksm_method.find("byte[] result;")
+locks = [i for i in range(len(pksm_method)) if pksm_method.startswith("lock (Gate)", i)]
+if raw_at < 0 or result_at < 0 or len(locks) != 2 or locks[0] > raw_at or locks[1] < result_at:
+    problems.append("PksmIcon.GetPng: cache locks do not bracket dictionary lookup/commit only")
 
 pad_menu = (APP / "Views" / "PadMenu.cs").read_text(encoding="utf-8")
 if "PksmIconImageCache.Get(" not in pad_menu or "PadMenuLine MakeLine(int index)" not in pad_menu:
@@ -345,7 +349,15 @@ if "AppAssetImageCache.GetFile(" not in picker_menu or "_lines.Remove(item)" not
 if "AppBitmapDecoder.Decode(path)" in picker_menu:
     problems.append("PickerMenu.cs: synchronous path decoding remains in the picker paint path")
 
+
+if "ArtMemory.OnTrim(this, () =>" not in (APP / "Views" / "PadMenu.cs").read_text(encoding="utf-8"):
+    problems.append("PadMenu.cs: open line models do not release their icons on trim")
+if "_lines[i] = _lines[i] with { Icon = null };" not in (APP / "Views" / "PadMenu.cs").read_text(encoding="utf-8"):
+    problems.append("PadMenu.cs: its trim handler retains row SKImages")
+if "ArtMemory.OnTrim(this, () =>" not in picker_menu or "_lines.Clear();" not in picker_menu:
+    problems.append("PickerMenu.cs: cached row SKImages are not released on trim")
+
 if problems:
     print("\n".join(problems))
     sys.exit(1)
-print("Fire HD 10 source guard passed: decoder, startup/lifecycle, picker ownership, worker-loaded icon rows, trim-safe caches, ARMv7 and API 22.")
+print("Fire HD 10 source guard passed: decoder, startup/lifecycle, picker ownership, async paint, native cache ownership, ARMv7 and API 22.")

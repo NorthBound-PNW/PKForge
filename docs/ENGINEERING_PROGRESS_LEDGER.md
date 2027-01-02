@@ -56,3 +56,9 @@ undefined
 - Migrated PadMenu's semantic PKSM icon loading to PksmIconImageCache and added a local row rebuild callback so the initially iconless row is actually re-created when the shared cache completes.
 - Migrated PickerMenu file-backed icons to AppAssetImageCache.GetFile and remove/rebuild the per-item PickerLine when its file image completes. The callback runs on the UI thread; stale cache generations wake the row to retry.
 - PksmIcons.GetPng now reads/tints outside its byte-cache lock, and its cache clears on memory trim/theme change using a generation fence.
+
+
+## 2027-01-02 follow-up: menu-held image references
+
+- Added ArtMemory callbacks to live PadMenu and PickerMenu instances so row models cannot pin SKImages after the shared image cache clears. PadMenu uses one instance row builder for both asynchronous completion and post-trim reload; PickerMenu clears cached rows and recreates visible rows lazily.
+- Corrected the PKSM byte-cache source guard to validate the two short dictionary lock scopes (lookup and commit) without falsely flagging the valid post-decode commit lock.

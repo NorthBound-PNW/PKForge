@@ -127,6 +127,11 @@ public sealed partial class PickerMenu : IPadHandler
         }
         UpdatePreview();
         _router?.Push(this);
+        ArtMemory.OnTrim(this, () =>
+        {
+            _lines.Clear();
+            Invalidate();
+        });
     }
 
     private List<PickItem> Filter(string query)

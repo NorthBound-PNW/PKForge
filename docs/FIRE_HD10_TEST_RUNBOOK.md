@@ -31,3 +31,6 @@ undefined
 
 - Open a large menu containing uncached semantic icons; confirm it paints immediately and each line is rebuilt once the matching icon is loaded.
 - Open and scroll a large PickerMenu with new file-backed art; confirm row models refresh on image completion and stale pre-trim loads retry.
+
+
+- Keep a large PadMenu and PickerMenu open with many row icons, trigger Android memory trim, and verify row-held image references clear and visible icons reload without stale-image or row-layout errors.
