@@ -88,17 +88,20 @@ public sealed class CustomGameArtTests : IDisposable
     }
 
     [Fact]
-    public void The_identity_keeps_its_art_key_and_the_shelf_splits_on_it()
+    public async Task The_identity_keeps_its_art_key_and_the_shelf_splits_on_it()
     {
-        var identities = new JsonSaveIdentityStore(Path.Combine(_root, "ids.json"));
+        var path = Path.Combine(_root, "ids.json");
+        var identities = new JsonSaveIdentityStore(path);
         identities.Set(new SaveIdentity("doc:a", ArtKey: "emerald-rogue"));
         identities.Set(new SaveIdentity("doc:b", ArtKey: "../bad"));
 
-        Assert.Equal("emerald-rogue", new JsonSaveIdentityStore(Path.Combine(_root, "ids.json")).Get("doc:a")?.ArtKey);
+        var reopened = new JsonSaveIdentityStore(path);
+        await reopened.WhenLoaded;
+        Assert.Equal("emerald-rogue", reopened.Get("doc:a")?.ArtKey);
         Assert.Null(identities.Get("doc:b")); // an invalid key alone is no customisation
 
         var guess = SaveIdentityRules.Guess("Emerald", 3, "a.sav", null, "GBA");
-        var resolved = SaveIdentityResolver.Resolve(guess, identities.Get("doc:a"));
+        var resolved = SaveIdentityResolver.Resolve(guess, reopened.Get("doc:a"));
         Assert.Equal("emerald-rogue", resolved.ArtKey);
         Assert.True(resolved.IsCustomized);
         var a = new DetectedSave("doc:a", "a.sav", "Pokémon Emerald", EmulatorKind.RetroArch, false, null, 3, Guess: guess, Identity: resolved);
