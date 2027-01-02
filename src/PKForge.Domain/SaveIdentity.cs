@@ -139,6 +139,12 @@ public sealed record SaveIdentity(
 /// <summary>Persists <see cref="SaveIdentity"/> per document.</summary>
 public interface ISaveIdentityStore
 {
+    /// <summary>
+    /// Completes when persisted identities have been loaded. Reads remain cache-only so Home
+    /// can render immediately, but a write must wait for this before enforcing its safety policy.
+    /// </summary>
+    Task WhenLoaded => Task.CompletedTask;
+
     SaveIdentity? Get(string documentId);
 
     /// <summary>Replaces the stored identity (an empty identity removes the entry).</summary>
