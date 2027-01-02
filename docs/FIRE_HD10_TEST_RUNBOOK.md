@@ -154,3 +154,8 @@ The isolation candidate must set `MauiVersion` as well as the explicit Controls 
 ### MAUI 9 source-compatibility bridge validation
 
 When testing MAUI 9.0.120 packages under the .NET 10 Android workload, application source may still depend on MAUI 10 API names. The current isolation branch uses a conditional symbol only when `MauiVersion=9.0.120`. Its animation wrappers delegate to MAUI 9's existing `FadeTo`, `TranslateTo`, and `ScaleTo` methods and preserve the `Task<bool>` result. Its navigation helper reads the internal MAUI 9 NavigationType value by reflection only in that diagnostic configuration; MAUI 10 uses the public property. The helper must preserve Push vs Pop/PopToRoot/Remove semantics. CI must run `tests/test_maui9_source_compat.py` before the app build. Verify that no MAUI 9 compatibility adapter is compiled when `MauiVersion` is not 9.0.120, and do not promote the unsupported MAUI 9 package line to production.
+
+
+### MAUI 9 compatibility adapter source tests
+
+The test suite `tests/test_maui9_source_compat.py` contains five checks. They require the compatibility define only under the exact MAUI 9.0.120 property group; the Async-suffixed animation wrappers to preserve the Task<bool> result and delegate to MAUI 9 legacy methods; the navigation adapter to support MAUI9's non-public property and MAUI10's public property; the expected Push and Pop/PopToRoot/Remove classifications; and the three navigation call sites to use the helper. These tests are run by CI after the restore graph guard. They are source checks only; an Android build against the actual resolved MAUI9 assemblies remains mandatory.
