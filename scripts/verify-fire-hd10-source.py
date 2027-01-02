@@ -378,6 +378,8 @@ if "ArtMemory.OnTrim(this, () =>" not in picker_menu or "_lines.Clear();" not in
 chip_kit = (APP / "Views" / "ChipKit.cs").read_text(encoding="utf-8")
 if 'PksmIconImageCache.Get(name, PksmIcons.White, "chip-art")' not in chip_kit:
     problems.append("ChipArt.IconImage: first-paint PKSM art is not worker-loaded")
+if "using PKForge.App.Services;" not in chip_kit:
+    problems.append("ChipKit.cs: worker-backed PKSM icon cache namespace is not imported")
 if "PksmIcons.GetPng(" in chip_kit or "AppBitmapDecoder.Decode(" in chip_kit:
     problems.append("ChipArt.cs: synchronous PKSM package image loading/decoding remains in paint code")
 if "ConcurrentDictionary<string, SKImage?> Icons" in chip_kit:
