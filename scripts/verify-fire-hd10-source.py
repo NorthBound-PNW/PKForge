@@ -84,6 +84,8 @@ earned_end = reward_gate.find("private static void EnsureLoadedLocked()", earned
 earned_method = reward_gate[earned_start:earned_end] if earned_start >= 0 and earned_end > earned_start else ""
 if "store.Read()" in earned_method or "File.ReadAll" in earned_method:
     problems.append("RewardGate.Earned: achievement disk read remains synchronous on a theme/UI caller")
+if "public static bool IsReady" not in reward_gate:
+    problems.append("RewardGate: readiness state is not exposed for already-loaded theme restoration")
 for marker in ("public static void Warm()", "_loadTask = Task.Run(() =>",
                "store.Read().Unlocks.Keys.ToHashSet(StringComparer.Ordinal)",
                "if (generation != _generation) return;", "Changed?.Invoke();"):
@@ -92,7 +94,8 @@ for marker in ("public static void Warm()", "_loadTask = Task.Run(() =>",
 
 color_theme_setting = (APP / "Services" / "ColorThemeSetting.cs").read_text(encoding="utf-8")
 for marker in ("ColorTheme.Apply(ColorThemes.Default);", "RewardGate.Changed += ApplyAfterRewardLoad",
-               "RewardGate.Warm();", "MainThread.BeginInvokeOnMainThread"):
+               "RewardGate.Warm();", "if (RewardGate.IsReady) ApplyAfterRewardLoad();",
+               "MainThread.BeginInvokeOnMainThread"):
     if marker not in color_theme_setting:
         problems.append(f"ColorThemeSetting: saved reward theme is not restored asynchronously: {marker}")
 

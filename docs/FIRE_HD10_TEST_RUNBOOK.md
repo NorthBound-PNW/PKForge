@@ -104,3 +104,6 @@ The Install check must match a real line-anchored Task.Run statement, not a subs
 ### RewardGate startup and async theme restoration
 
 RewardGate.Earned must be a cache-only query. A miss may start a worker but may not call AchievementStore.Read on the caller thread. The load must be generation-fenced against store changes and raise Changed after publishing. ColorThemeSetting applies the default immediately for a saved reward theme, then restores it on the UI thread after the snapshot is ready. ThemePicker and ThemeSheet must repaint on Changed and unsubscribe on close.
+
+
+ColorThemeSetting must check RewardGate.IsReady after Warm as well as subscribe to Changed: a completed snapshot must restore a saved reward theme even if the load preceded ApplyStored.

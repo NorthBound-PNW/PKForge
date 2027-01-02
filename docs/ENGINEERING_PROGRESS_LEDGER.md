@@ -157,3 +157,9 @@ undefined
 - ColorThemeSetting applies the default immediately for a saved reward theme, then restores the saved theme on the UI thread after RewardGate reports the real snapshot. Free themes remain immediate.
 - Both hardware and touch theme pickers subscribe to RewardGate.Changed, repaint after the snapshot arrives and unsubscribe when closed, so temporarily locked themes do not remain stale.
 - Added source-guard assertions that the Earned caller contains no store read, the load is worker-backed/generation-fenced, and views subscribe/unsubscribe.
+
+
+## 2027-01-02 follow-up: close the already-loaded reward-snapshot race
+
+- Added RewardGate.IsReady and made ColorThemeSetting.ApplyStored check it immediately after Warm. The Changed event handles a load that completes later; IsReady handles a snapshot that was published before ApplyStored subscribed.
+- Added a source-guard assertion for this already-loaded path.
