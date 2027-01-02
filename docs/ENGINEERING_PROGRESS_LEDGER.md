@@ -211,3 +211,16 @@ undefined
 - A final structure review after commit 29c4b772 found that the first cleanup was incomplete: a detached AppLog fragment remained later in the file, along with a duplicated mid-file problems/exit/success block that would have stopped later checks from running.
 - Removed that complete stale fragment in commit 66e1faf102811716bb059c8dae8c36c69a4075ad. The AppLog executable-line assertions remain in their proper section near the beginning. The file now has only the intentional early rejection for forbidden direct Skia image decoders and one final aggregate problems/exit/success block at the end. The archive identity-load assertion remains in place.
 - This repair has been reviewed structurally through the full source layout, but it has not yet been executed by CI or locally compiled with Python. The next manual Actions run must validate Python parsing, all source assertions, Android compilation, APK compatibility and artifact creation. No APK is approved for installation.
+
+
+## 2027-01-02 CI follow-up: source-guard false-positive repair
+
+- Manual run #129 ([53252454558](https://github.com/NorthBound-PNW/PKForge/actions/runs/53252454558)) validated commit 740f50da90eea78b4fdccd79192faea9d8c0f1f2: restore succeeded; Domain tests passed 2,696/2,696; Engine tests passed 3,112/3,112.
+- The Fire HD 10 source verifier then reported five findings in three areas. Review of the exact source and failing checks showed they were verifier extraction false positives, not missing production safeguards:
+  - The ClockText source slice included the following RequestClockRefresh worker helper, so its legitimate ReadClockText call was mistaken for a synchronous getter call.
+  - The BackdropMonth end-boundary search looked for GridBackground, which is declared earlier in DsKit.cs; it returned no valid end boundary and caused the check to inspect an empty slice.
+  - Three duplicated Save Dial checks searched from the paint/request method through the trailing async loader, so they treated the expected AppBitmapDecoder.Decode call inside Task.Run as synchronous UI decoding.
+- The production code at the tested commit already queues clock formatting to Task.Run and returns cached text; skips the unused calendar lookup on Android API 21–22; and decodes Save Dial ribbon pictures inside an awaited Task.Run worker.
+- Corrected the source verifier to use forward, method-specific boundaries. The Save Dial assertion now rejects decoding in the paint/request path and separately requires the decoder call to remain inside the Task.Run lambda. All three duplicated guard instances were corrected.
+- A boundary sanity check against the exact current production files passed for all four conditions (clock getter, API 22 calendar skip, no decode in request path, decode inside worker). This is not a substitute for executing the complete verifier or compiling Android.
+- The failed run did not reach Android compilation, APK packaging or APK compatibility verification. No APK was produced or approved for installation. The corrected verifier must pass in a new CI run before any install decision.
