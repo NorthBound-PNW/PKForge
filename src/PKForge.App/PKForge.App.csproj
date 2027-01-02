@@ -12,6 +12,8 @@
     <ApplicationTitle>PKForge</ApplicationTitle>
     <ApplicationVersion>332</ApplicationVersion>
     <ApplicationDisplayVersion>3.3.2</ApplicationDisplayVersion>
+    <!-- Pin all workload-provided MAUI NuGet packages to the MAUI 9 SR12 isolation line. -->
+    <MauiVersion>9.0.120</MauiVersion>
     <!-- Fire HD 10 (2017) runs a 32-bit Android userspace (armeabi-v7a) despite its 64-bit SoC. -->
     <RuntimeIdentifiers>android-arm</RuntimeIdentifiers>
     <!-- This is a single-device appliance build: only the tablet's 32-bit ARM userspace is packaged.
@@ -41,7 +43,7 @@
     <AndroidStoreUncompressedFileExtensions>.dll;.so;$(AndroidStoreUncompressedFileExtensions)</AndroidStoreUncompressedFileExtensions>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Maui.Controls" Version="9.0.120" />
+    <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
     <PackageReference Include="SkiaSharp.Views.Maui.Controls" Version="3.116.1" />
     <PackageReference Include="ZXing.Net" Version="0.16.10" />
