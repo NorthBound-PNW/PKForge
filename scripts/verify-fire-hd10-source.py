@@ -325,7 +325,27 @@ for relative in ("Views/PadMenu.cs", "Views/CryButton.cs", "Views/SymbolArt.cs",
 if "AppAssetImageCache.GetFile(" not in (APP / "Views" / "PickerMenu.cs").read_text(encoding="utf-8"):
     problems.append("PickerMenu.cs: row image files are decoded synchronously")
 
+
+# PKSM byte PNGs are loaded off the paint thread; cache entries are cleared on trim/theme change.
+pksm_icons = (APP / "Views" / "PksmIcon.cs").read_text(encoding="utf-8")
+if "ArtMemory.OnTrim(Png, TrimPng)" not in pksm_icons or "generation == _generation" not in pksm_icons:
+    problems.append("PksmIcon.cs: PNG byte cache is not memory-trim/generation safe")
+if "lock (Gate)" in pksm_icons[pksm_icons.find("public static byte[] GetPng"):pksm_icons.find("public static ImageSource Source")].split("byte[] raw;")[1]:
+    problems.append("PksmIcon.GetPng: cache gate is held across packaged file I/O or tinting")
+
+pad_menu = (APP / "Views" / "PadMenu.cs").read_text(encoding="utf-8")
+if "PksmIconImageCache.Get(" not in pad_menu or "PadMenuLine MakeLine(int index)" not in pad_menu:
+    problems.append("PadMenu.cs: semantic icons do not asynchronously rebuild their cached row")
+if "PksmIcons.GetPng(" in pad_menu:
+    problems.append("PadMenu.cs: synchronous PKSM PNG decode remains")
+
+picker_menu = (APP / "Views" / "PickerMenu.cs").read_text(encoding="utf-8")
+if "AppAssetImageCache.GetFile(" not in picker_menu or "_lines.Remove(item)" not in picker_menu:
+    problems.append("PickerMenu.cs: file icon loader does not rebuild its cached row on completion")
+if "AppBitmapDecoder.Decode(path)" in picker_menu:
+    problems.append("PickerMenu.cs: synchronous path decoding remains in the picker paint path")
+
 if problems:
     print("\n".join(problems))
     sys.exit(1)
-print("Fire HD 10 source guard passed: decoder, startup/lifecycle, picker ownership, worker-loaded icons, bounded caches, ARMv7 and API 22.")
+print("Fire HD 10 source guard passed: decoder, startup/lifecycle, picker ownership, worker-loaded icon rows, trim-safe caches, ARMv7 and API 22.")

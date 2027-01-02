@@ -47,3 +47,10 @@ undefined
 - PKSM icons were still synchronously opening packaged PNGs from PadMenu construction, CryButton/SymbolArt paint callbacks and LeanSheet.Emblem. Added a shared PKSM icon SKImage cache that runs the existing tint/PNG decode on a worker, keys by color-theme version, and invalidates active surfaces when complete.
 - AppAssetImageCache now supports worker-loaded files and generated/encoded images, retains every row's completion callback, and notifies those callers on the UI thread. Picker row file images can now use the same cache without blocking their paint callback.
 - PksmIcons' encoded PNG byte cache is the next trim boundary; this commit moves the primary rendered SKImage consumers off the synchronous byte loader while preserving fallback visuals during first load.
+
+
+### PKSM and picker first-use render paths
+
+- PadMenu now starts semantic PKSM icon loads on a worker and rebuilds its cached line when the corresponding image arrives. CryButton, SymbolArt and LeanSheet native emulator icons share the same worker cache.
+- PickerMenu row files now use the shared worker file decoder. The row model is evicted and rebuilt when the image is ready, including after a trim-invalidated load.
+- PksmIcons now holds its cache lock only for dictionary lookups/insertion, not package I/O or tinting; theme changes and memory trim advance its generation and clear encoded PNG bytes.

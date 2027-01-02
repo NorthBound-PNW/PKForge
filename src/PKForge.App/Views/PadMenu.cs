@@ -21,13 +21,6 @@ public sealed record PadOption(string Label, string? Glyph = null, Color? Accent
 /// </summary>
 public sealed partial class PadMenu : IPadHandler, IPadSounds
 {
-    private static readonly Dictionary<string, SKImage?> Icons = [];
-
-    // Icons are tinted with the theme's colours: a new colour scheme starts a fresh cache.
-    // The old images are not disposed here: a menu still on screen may be drawing them; once
-    // nothing holds them, their finalizer frees them.
-    static PadMenu() => ColorTheme.Changed += () => { lock (Icons) Icons.Clear(); };
-
     private readonly TaskCompletionSource<string?> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly PadOption[] _options;
     private readonly PadMenuLine[] _lines;
@@ -94,8 +87,25 @@ public sealed partial class PadMenu : IPadHandler, IPadSounds
             <= 12 => longest > 24 ? 1 : 2,
             _ => longest > 16 ? 2 : 3,
         };
-        _lines = [.. options.Select(o => new PadMenuLine(o.Label, o.Detail, o.Game ?? o.Mon ?? IconOf(o.IconPath), o.IconPath is null && o.Mon is null && o.Game is null ? o.Glyph : null,
-            o.Accent is { } accent ? accent.ToSKColor() : null, Mon: o.Mon is not null && o.Game is null, Name: o.Game is null ? o.IconPath : null, Game: o.Game is not null))];
+        _lines = new PadMenuLine[options.Length];
+        for (var i = 0; i < options.Length; i++) _lines[i] = MakeLine(i);
+
+        PadMenuLine MakeLine(int index)
+        {
+            var option = _options[index];
+            var icon = option.Game ?? option.Mon ?? IconOf(option.IconPath, () =>
+            {
+                if (_closed) return;
+                _lines[index] = MakeLine(index);
+                _canvas.InvalidateSurface();
+            });
+            return new PadMenuLine(option.Label, option.Detail, icon,
+                option.IconPath is null && option.Mon is null && option.Game is null ? option.Glyph : null,
+                option.Accent is { } accent ? accent.ToSKColor() : null,
+                Mon: option.Mon is not null && option.Game is null,
+                Name: option.Game is null ? option.IconPath : null,
+                Game: option.Game is not null);
+        }
         // B cancels a question, closes a message, and goes back from a menu: the hint says which.
         _leave = options.Any(option => option.Label == "Cancel") ? "Cancel" : options.Length == 1 ? "Close" : "Back";
         _index = Math.Clamp(start, 0, Math.Max(0, options.Length - 1));
@@ -115,29 +125,17 @@ public sealed partial class PadMenu : IPadHandler, IPadSounds
         PerfTrace.UntilIdle($"menu.open[{options.Length}]", host.Dispatcher);
     }
 
-    /// <summary>A PKSM icon by its semantic name, tinted; null for paths or unknown names.</summary>
-    private static SKImage? IconOf(string? name)
+    /// <summary>A semantic PKSM icon, loaded on a worker and cropped to its opaque pixels.</summary>
+    private static SKImage? IconOf(string? name, Action loaded)
     {
         if (string.IsNullOrEmpty(name) || name.Contains('/')) return null;
-        lock (Icons)
+        var tint = PksmIcons.IsNative(name) ? PksmIcons.Native : name == "illegal" ? PksmIcons.Bad : PksmIcons.Cyan;
+        return PksmIconImageCache.Get(name, tint, "pad-menu", loaded, bitmap =>
         {
-            if (Icons.TryGetValue(name, out var cached)) return cached;
-            SKImage? image = null;
-            try
-            {
-                var png = PksmIcons.GetPng(name, PksmIcons.IsNative(name) ? PksmIcons.Native : name == "illegal" ? PksmIcons.Bad : PksmIcons.Cyan);
-                using var bitmap = AppBitmapDecoder.Decode(png);
-                if (bitmap is not null)
-                {
-                    var bounds = StoragePaint.OpaqueBounds(bitmap, new SKRectI(0, 0, bitmap.Width, bitmap.Height));
-                    using var whole = SKImage.FromBitmap(bitmap);
-                    image = Kit.SubsetOf(whole, bounds.IsEmpty ? new SKRectI(0, 0, bitmap.Width, bitmap.Height) : bounds);
-                }
-            }
-            catch (Exception) { image = null; }
-            Icons[name] = image;
-            return image;
-        }
+            var bounds = StoragePaint.OpaqueBounds(bitmap, new SKRectI(0, 0, bitmap.Width, bitmap.Height));
+            using var whole = SKImage.FromBitmap(bitmap);
+            return Kit.SubsetOf(whole, bounds.IsEmpty ? new SKRectI(0, 0, bitmap.Width, bitmap.Height) : bounds);
+        });
     }
 
     private void OnPaint(object? sender, SKPaintSurfaceEventArgs args)

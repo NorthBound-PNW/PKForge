@@ -49,3 +49,10 @@ undefined
 
 - Extended AppAssetImageCache with per-key completion callbacks, a worker file-path loader and a worker-generated bitmap loader. Completion callbacks are marshalled to the UI thread; pre-trim workers remain generation-fenced.
 - Added PksmIconImageCache and migrated CryButton, SymbolArt and LeanSheet native-colour icon decoding off the Skia paint path. PadMenu and PickerMenu will use the same callback surface in the follow-on row-model change.
+
+
+## 2027-01-02 follow-up: menu-row icon completion
+
+- Migrated PadMenu's semantic PKSM icon loading to PksmIconImageCache and added a local row rebuild callback so the initially iconless row is actually re-created when the shared cache completes.
+- Migrated PickerMenu file-backed icons to AppAssetImageCache.GetFile and remove/rebuild the per-item PickerLine when its file image completes. The callback runs on the UI thread; stale cache generations wake the row to retry.
+- PksmIcons.GetPng now reads/tints outside its byte-cache lock, and its cache clears on memory trim/theme change using a generation fence.

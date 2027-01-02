@@ -27,3 +27,7 @@ undefined
 
 - Open a large menu and verify cry, semantic, symbol and native emulator icons do not block first paint; they should appear after worker loading.
 - Continue to exercise large PickerMenus with uncached row-file icons; confirm the new worker file loader is used and callbacks can rebuild a cached row.
+
+
+- Open a large menu containing uncached semantic icons; confirm it paints immediately and each line is rebuilt once the matching icon is loaded.
+- Open and scroll a large PickerMenu with new file-backed art; confirm row models refresh on image completion and stale pre-trim loads retry.
