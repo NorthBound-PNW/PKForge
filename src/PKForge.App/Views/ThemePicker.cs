@@ -56,6 +56,7 @@ public sealed class ThemePicker : IPadPagingHandler
         _canvas.PaintSurface += PaintGuard.Wrap("ThemePicker.Paint", Paint);
         _canvas.Touch += TouchGuard.Wrap("ThemePicker.Touch", Touch);
         _pacer = new FramePacer(new FrameInvalidator(_canvas));
+        RewardGate.Changed += OnRewardGateChanged;
         _touchScroll = new TouchScroller(_canvas.Dispatcher, () => _scroll.Value, offset => { _scroll.Snap(offset); _pacer.Kick(); },
             () => _maxScroll, () => _viewHeight, () => new SKRect(float.MaxValue, 0, float.MaxValue, 1), slop: 10 * (float)Math.Max(1, DeviceDisplay.Current.MainDisplayInfo.Density), grabWidth: 0);
         var window = new Border { Content = _canvas, StrokeThickness = 0, BackgroundColor = Colors.Transparent, Margin = new Thickness(40, 16) };
@@ -108,8 +109,11 @@ public sealed class ThemePicker : IPadPagingHandler
         _pacer.Kick();
     }
 
+    private void OnRewardGateChanged() => MainThread.BeginInvokeOnMainThread(_pacer.Kick);
+
     private void Close(ColorTheme? chosen)
     {
+        RewardGate.Changed -= OnRewardGateChanged;
         _router?.Remove(this);
         _host.Remove(_overlay);
         _result.TrySetResult(chosen);

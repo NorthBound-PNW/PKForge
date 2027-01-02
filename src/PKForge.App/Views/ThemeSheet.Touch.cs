@@ -17,8 +17,11 @@ internal sealed class ThemeSheet : TouchOverlay
     private ThemeSheet(Grid host) : base(host)
     {
         _grid = new(host.Dispatcher);
+        RewardGate.Changed += OnRewardGateChanged;
         Open();
     }
+
+    private void OnRewardGateChanged() => MainThread.BeginInvokeOnMainThread(Refresh);
 
     public static Task<ColorTheme?> ShowAsync(Grid host) => new ThemeSheet(host)._result.Task;
 
@@ -34,6 +37,7 @@ internal sealed class ThemeSheet : TouchOverlay
 
     protected override void Close()
     {
+        RewardGate.Changed -= OnRewardGateChanged;
         base.Close();
         _grid.Free();
         // The page under it is gone: so is the choice.

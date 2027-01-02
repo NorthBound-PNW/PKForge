@@ -9,25 +9,51 @@ namespace PKForge.App.Services;
 public static class ColorThemeSetting
 {
     private const string Key = "color_theme";
+    private static bool _rewardListenerAttached;
+
+    private static ColorTheme ReadPreference() =>
+        ColorThemes.ById(Preferences.Default.Get<string?>(Key, null));
 
     /// <summary>
-    /// The stored scheme, or the default when none is stored, or when the stored one is an
-    /// achievement reward this book has not earned (an archive brought the setting without the
-    /// unlock, say). The setting itself is kept: once the reward is earned the scheme comes back.
+    /// The stored scheme, or the default while a saved achievement reward is not yet known to be
+    /// earned. The query never blocks while the achievement file is loading.
     /// </summary>
     public static ColorTheme Stored
     {
         get
         {
-            var theme = ColorThemes.ById(Preferences.Default.Get<string?>(Key, null));
-            if (RewardGate.IsUnlocked(theme)) return theme;
-            AppLog.Info("theme", $"The {theme.Id} color scheme is locked here: the default is used until it is earned");
-            return ColorThemes.Default;
+            var theme = ReadPreference();
+            return RewardGate.IsUnlocked(theme) ? theme : ColorThemes.Default;
         }
     }
 
-    /// <summary>Applies the stored scheme. Call before any page reads a chrome color.</summary>
-    public static void ApplyStored() => ColorTheme.Apply(Stored);
+    /// <summary>
+    /// Applies a free theme immediately. A saved reward theme starts from the default and is
+    /// restored on the UI thread when RewardGate's background achievement snapshot is ready.
+    /// </summary>
+    public static void ApplyStored()
+    {
+        var theme = ReadPreference();
+        if (theme.RewardKey is null)
+        {
+            ColorTheme.Apply(theme);
+            return;
+        }
+
+        ColorTheme.Apply(ColorThemes.Default);
+        if (!_rewardListenerAttached)
+        {
+            RewardGate.Changed += ApplyAfterRewardLoad;
+            _rewardListenerAttached = true;
+        }
+        RewardGate.Warm();
+    }
+
+    private static void ApplyAfterRewardLoad() => MainThread.BeginInvokeOnMainThread(() =>
+    {
+        var theme = ReadPreference();
+        ColorTheme.Apply(RewardGate.IsUnlocked(theme) ? theme : ColorThemes.Default);
+    });
 
     public static void Set(ColorTheme theme)
     {

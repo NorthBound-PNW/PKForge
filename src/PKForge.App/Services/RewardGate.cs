@@ -5,17 +5,28 @@ using PKForge.Infrastructure;
 namespace PKForge.App.Services;
 
 /// <summary>
-/// Whether an achievement reward is unlocked (<see cref="AchievementRewards"/>), read from the
-/// achievement book. The earned ids are read once and kept until the book changes
-/// (<see cref="AchievementStore.Changed"/>), so asking is a set lookup: the theme picker asks for
-/// every tile on every frame. Safe from any thread. When the book cannot be read, nothing gated
-/// is unlocked, and nothing breaks.
+/// Whether an achievement reward is unlocked, using the achievement book. Earned ids are cached
+/// until the book changes. The file is loaded on a worker: a saved reward theme must never make
+/// App construction wait for JSON disk I/O. While the first load is pending, gated rewards are
+/// conservatively reported as locked and Changed asks open pickers to repaint when the snapshot arrives.
 /// </summary>
 public static class RewardGate
 {
     private static readonly Lock Gate = new();
+    private static readonly IReadOnlySet<string> Empty = new HashSet<string>(StringComparer.Ordinal);
     private static AchievementStore? _store;
     private static IReadOnlySet<string>? _earned;
+    private static Task? _loadTask;
+    private static int _generation;
+
+    /// <summary>The earned snapshot changed or its first background load completed.</summary>
+    public static event Action? Changed;
+
+    /// <summary>Starts loading the book without waiting for it.</summary>
+    public static void Warm()
+    {
+        lock (Gate) EnsureLoadedLocked();
+    }
 
     /// <summary>Whether the reward under <paramref name="key"/> is unlocked. A null key gates nothing.</summary>
     public static bool IsUnlocked(string? key) => key is null || AchievementRewards.IsUnlocked(key, Earned().Contains);
@@ -28,8 +39,8 @@ public static class RewardGate
 
     /// <summary>
     /// What a locked reward asks for, in one short line for a notice: the first achievement it still
-    /// needs, by title and description ("Shadow Friend: Keep a Gengar in the Bank."), or that a
-    /// secret opens it. Null when the key gates nothing or is already unlocked.
+    /// needs, by title and description, or that a secret opens it. Null when the key gates nothing
+    /// or is already unlocked.
     /// </summary>
     public static string? Requirement(string? key)
     {
@@ -39,36 +50,68 @@ public static class RewardGate
         return missing.Secret ? "A secret achievement opens it." : $"{missing.Title}: {missing.Description}";
     }
 
-    /// <summary>The achievements earned, as the book says now (cached until it changes).</summary>
+    /// <summary>The earned ids, or an empty snapshot while the initial worker read is still running.</summary>
     private static IReadOnlySet<string> Earned()
     {
         lock (Gate)
         {
             if (_earned is { } known) return known;
-            var store = Store();
-            if (store is null) return new HashSet<string>(); // not cached: the store may come up later
+            EnsureLoadedLocked();
+            return Empty;
+        }
+    }
+
+    /// <summary>Called only while Gate is held. No file read or deserialization is performed here.</summary>
+    private static void EnsureLoadedLocked()
+    {
+        if (_earned is not null || _loadTask is not null) return;
+        var store = StoreLocked();
+        if (store is null) return;
+
+        var generation = _generation;
+        _loadTask = Task.Run(() =>
+        {
+            IReadOnlySet<string> earned;
             try
             {
-                return _earned = store.Read().Unlocks.Keys.ToHashSet(StringComparer.Ordinal);
+                earned = store.Read().Unlocks.Keys.ToHashSet(StringComparer.Ordinal);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
             {
                 AppLog.Warn("rewards", $"The achievement book could not be read: {error.Message}");
-                return new HashSet<string>();
+                earned = Empty;
             }
-        }
+
+            lock (Gate)
+            {
+                // A later book change invalidates this result. Its replacement worker owns the cache.
+                if (generation != _generation) return;
+                _earned = earned;
+                _loadTask = null;
+            }
+            Changed?.Invoke();
+        });
     }
 
-    // The app's store, found once; listening to it drops the cache on every change.
-    private static AchievementStore? Store()
+    /// <summary>Resolve and subscribe once. The store itself is lightweight; only Read is disk-backed.</summary>
+    private static AchievementStore? StoreLocked()
     {
         if (_store is not null) return _store;
         var store = IPlatformApplication.Current?.Services.GetService<AchievementStore>();
         if (store is null) return null;
-        store.Changed += () =>
+        _store = store;
+        store.Changed += OnStoreChanged;
+        return store;
+    }
+
+    private static void OnStoreChanged()
+    {
+        lock (Gate)
         {
-            lock (Gate) _earned = null;
-        };
-        return _store = store;
+            _generation++;
+            _earned = null;
+            _loadTask = null;
+            EnsureLoadedLocked();
+        }
     }
 }
