@@ -32,6 +32,17 @@ if problems:
     print("Direct Skia image decoding is forbidden in Android app/chrome code; use AppBitmapDecoder:")
     print("\n".join(problems))
     sys.exit(1)
+# MAUI PKSM Image controls use an explicit async stream factory. GetPng performs
+# synchronous package I/O/decoding internally, so it must only be invoked inside Task.Run.
+pksm_icons_source = (APP / "Views" / "PksmIcon.cs").read_text(encoding="utf-8")
+source_start = pksm_icons_source.find("public static ImageSource Source(")
+source_end = pksm_icons_source.find("public static Image Icon(", source_start)
+icon_source = pksm_icons_source[source_start:source_end] if source_start >= 0 and source_end > source_start else ""
+if "ImageSource.FromStream(async cancellationToken =>" not in icon_source:
+    problems.append("PksmIcons.Source: image stream factory is not explicitly asynchronous")
+if "Task.Run(() => GetPng(name, tint), cancellationToken)" not in icon_source:
+    problems.append("PksmIcons.Source: synchronous package read/tint/decode can run on the UI thread")
+
 # The Home header's battery icon must not make a synchronous Android binder call while painting.
 ds_kit = (APP / "Views" / "DsKit.cs").read_text(encoding="utf-8")
 paint_now_start = ds_kit.find("internal static void PaintNow(SKCanvas c)")

@@ -99,3 +99,8 @@ GameIcons.OfAllAsync can fan out across all detected saves. The output cache ret
 ### Battery indicator: synchronous Android binder call removed from first paint
 
 HomePage.StageTop drew BatteryGauge by calling PaintNow. PaintNow called Read(), which synchronously used Android Context.RegisterReceiver(null, ACTION_BATTERY_CHANGED). This is a system/binder call inside the Skia render callback, and the separate MAUI battery widget also read synchronously in its constructor and Loaded callback. BatteryGauge now maintains a tiny shared snapshot and coalesces refresh requests. All OS battery sampling runs in Task.Run; both the MAUI view and the Home painter draw only the cached snapshot. Completion asks ArtInvalidator to repaint the active surfaces. Until the first worker refresh completes, the icon shows the prior fallback of a full battery. This eliminates a concrete synchronous system call from the critical first-render path.
+
+
+### MAUI PKSM icon stream path
+
+Home creates six destination-card Image controls through PksmIcons.Icon. Their stream source previously used the synchronous ImageSource.FromStream overload, whose current MAUI implementation schedules the factory on a worker. To avoid depending on that framework implementation detail, PksmIcons.Source now uses the explicit async stream-factory overload and invokes GetPng inside Task.Run. This keeps the package open, BitmapFactory decode/tint and PNG encoding off the UI thread by application contract. The async factory returns a fresh IconStream per request.

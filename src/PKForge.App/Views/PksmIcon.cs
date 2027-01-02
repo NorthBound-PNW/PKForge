@@ -130,9 +130,16 @@ public static class PksmIcons
         return result;
     }
 
-    /// <summary>A tinted icon as a MAUI image source.</summary>
-    public static ImageSource Source(string name, string tint = Indigo)
-        => IconStream.Source(() => GetPng(name, tint));
+    /// <summary>
+    /// A tinted icon as a MAUI image source. Package I/O and tint/PNG encoding are explicitly
+    /// scheduled off the UI thread; the async factory returns a fresh stream for each request.
+    /// </summary>
+    public static ImageSource Source(string name, string tint = Indigo) =>
+        ImageSource.FromStream(async cancellationToken =>
+        {
+            var bytes = await Task.Run(() => GetPng(name, tint), cancellationToken).ConfigureAwait(false);
+            return new IconStream(bytes);
+        });
 
     /// <summary>A ready icon view at a given display size (nearest-neighbor crispness comes from the pixel art itself).</summary>
     public static Image Icon(string name, double size = 28, string tint = Indigo)

@@ -74,3 +74,8 @@ The GameIcons thumbnail cache must limit full-size source-image decode to one co
 ### Battery indicator first-paint contract
 
 BatteryGauge.PaintNow must only request a coalesced worker refresh and draw Snapshot(); it must never call Read(). The Android sticky-broadcast battery query is a system/binder call and must remain inside the worker refresh. The source guard checks the paint method, worker scheduling, pending-request coalescing and active-surface invalidation.
+
+
+### PKSM ImageSource loading contract
+
+PksmIcons.Source must use the cancellation-aware asynchronous ImageSource.FromStream overload and run GetPng within Task.Run. This protects Home's six destination-card image sources from synchronous package I/O and image processing on the UI thread; the source guard verifies both markers.

@@ -111,3 +111,10 @@ undefined
 
 - Tightened GameIcons.ReadAsync so its one-at-a-time semaphore covers cache lookup, source decode, generation validation and insertion. Concurrent calls for the same game now wait for the first result and return the cached image instead of decoding the same source again.
 - The source guard checks that cache lookup and decode stay inside the serialized operation.
+
+
+## 2027-01-02 follow-up: make MAUI PKSM icon stream loading explicitly asynchronous
+
+- PksmIcons.Source previously used IconStream.Source with the synchronous ImageSource.FromStream overload. MAUI currently dispatches that factory to Task.Run, but the implementation's UI-thread safety depended on framework behavior.
+- Replaced it with the explicit cancellation-aware async ImageSource.FromStream overload and wrapped PksmIcons.GetPng in Task.Run. Package-file open, bitmap tint/decode and PNG encoding now have an explicit worker boundary in application code.
+- Added source-guard checks to prevent the ImageSource factory from reverting to a synchronous GetPng call.
