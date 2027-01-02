@@ -150,3 +150,20 @@ SetupWizard is an Activity-window overlay and retains a HomePage reference. A th
 
 
 Compile-safety follow-up: ColorThemeSetting now explicitly imports PKForge.App.Views for SetupWizard; no project-wide global using supplied that sibling namespace.
+
+
+### Run #131: startup freezes before App construction
+
+The Fire HD 10 (2017) ran diagnostic package `org.pkforge.app.diag53255912517a1`, built from the then-current CI head. The app process loads the Mono/.NET runtime and enters `MauiProgram.CreateMauiApp`, but the last app-specific log marker is `builder.Build()`. There is no completed `start.maui-build` marker, no `App` constructor marker and no `CreateWindow` marker. The APK's embedded-assembly/disabled-Fast-Deployment packaging therefore moves past the earlier native assembly-loading failure, but does not solve this later startup freeze.
+
+A full Fire OS 5.1.1 bug report captured the app still alive at about 65.6 MiB RSS. The main process thread is sleeping in the kernel wait channel `futex_wait_queue_me`, while the managed worker threads shown in the report are idle. This does not look like an out-of-memory kill; it is consistent with a synchronous wait, but the report lacks a usable managed stack trace. The futex wait alone does not identify the lock or code that owns it.
+
+.NET MAUI's application-build path is now a first-class audit boundary. `MauiAppBuilder.Build()` creates its service provider and invokes the registered `IMauiInitializeService.Initialize` hooks synchronously before it returns the `MauiApp`. These hooks execute before PKForge's `App()` constructor. MAUI's font registration contributes one such initializer, and default MAUI services contribute others. This is a candidate boundary for investigation, not yet an identified defective initializer.
+
+The diagnostic branch now instruments:
+- DI `CreateBuilder` and `CreateServiceProvider` entry/exit;
+- the number and identity/lifetime of every registered `IMauiInitializeService`;
+- each initializer's service-resolution and `Initialize` entry/exit, including elapsed time and any thrown exception;
+- the return from `MauiAppBuilder.Build()`.
+
+The instrumentation is guarded by `#if DIAGNOSTIC` and was committed as `e60c4de838c454132ae40bf28e32d7fb5e1d3876`. It preserves and invokes the original initializer registrations; it is intended to identify the exact blocked phase rather than alter startup behavior. This commit has not yet completed CI/build validation and no APK from it has been produced. The previous Run #131 APK is still the only permitted diagnostic install. No original app, RetroArch installation or save data is to be touched.
