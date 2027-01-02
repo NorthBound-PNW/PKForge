@@ -330,3 +330,12 @@ undefined
 - Added MAUI 9-only animation wrappers, using the original 9.0.120 methods and preserving `Task<bool>`. Added a navigation adapter whose MAUI 9 branch reflects the existing internal property; its MAUI 10 branch uses the public property directly. The project defines `PKFORGE_MAUI9_COMPAT` only when `MauiVersion=9.0.120`. Three call sites now use the shared navigation classifier.
 - Added five source-compatibility regression tests and a CI step to run them after the restore graph guard. The adapter is for the diagnostic experiment only; it is not a startup fix or a supported production downgrade.
 - Run #138 failed at Android compilation, so no APK was produced, no APK verifier ran, and no device installation occurred. Run #131 remains the only installed diagnostic. No original PKForge, RetroArch or save data was touched.
+
+
+## 2027-01-02 — MAUI 9 source bridge completed and locally tested
+
+- Added a MAUI9-only animation adapter for FadeToAsync, TranslateToAsync, and ScaleToAsync, delegating to the original MAUI 9 ViewExtensions methods that return Task<bool>. The adapter file is compiled only when `MauiVersion=9.0.120`.
+- Added a shared NavigatedFromCompat classifier for Push and Pop/PopToRoot/Remove. MAUI 9 reads the existing internal property via reflection; MAUI 10 reads its public property. Updated BankPage, BoxBrowserPage and ItemBankPage to use the helper with their previous navigation behavior.
+- Added five automated source regression tests; local source-fixture execution passed 5/5. The CI workflow now runs this test module after the MAUI 9 restore graph verifier.
+- Verified the project file contains exactly one MAUI9 conditional compatibility group, the animation adapter is fully preprocessor-guarded, and the MAUI9/MAUI10 navigation branches are both present.
+- The adapter has not yet been compiled against the NuGet assemblies. Run #138 remains failed at Android compilation and produced no APK; the next exact-head workflow run must pass package resolution, tests, source guard, Android build and APK verifier. No device installation or physical startup attempt has occurred.
