@@ -36,9 +36,18 @@ public static class AppBitmapDecoder
     public static SKBitmap? Decode(string path, long maxPixels = DefaultPixelLimit)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        var info = new FileInfo(path);
-        if (!info.Exists || info.Length <= 0 || info.Length > MaxEncodedBytes) return null;
-        return Decode(File.ReadAllBytes(path), maxPixels);
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (stream.Length <= 0 || stream.Length > MaxEncodedBytes) return null;
+            // Decode(Stream) enforces the encoded-byte limit while reading too, even if the file
+            // grows or is replaced after the initial length check.
+            return Decode(stream, maxPixels);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     public static SKBitmap? Decode(byte[] encoded, long maxPixels = DefaultPixelLimit)

@@ -253,7 +253,7 @@ box_overview = (ROOT / "src" / "PKForge.App" / "Views" / "BoxOverview.cs").read_
 for marker in ("ArtMemory.OnTrim(Pictures, TrimMemory)", "generation == _generation", "if (!accepted) bitmap?.Dispose();"):
     if marker not in bank_box_art:
         problems.append(f"BankBoxArt.cs: missing trim-generation safeguard: {marker}")
-for marker in ("ArtMemory.OnTrim(Made, TrimMemory)", "generation == _generation", "if (!accepted) made?.Image.Dispose();",
+for marker in ("ArtMemory.OnTrim(Made, TrimMemory)", "generation == _generation", "if (!accepted) made?.Item1.Dispose();",
                "bitmap?.Dispose();"):
     if marker not in chip_items:
         problems.append(f"BankChip.ChipItems: missing trim/ownership safeguard: {marker}")
@@ -288,6 +288,26 @@ for marker in ("ArtMemory.OnTrim(Bundled, TrimBundled)", "ArtMemory.OnTrim(Items
                "private const int ItemCacheCapacity = 128", "private const int GameIconCacheCapacity = 32"):
     if marker not in gift_art:
         problems.append(f"GiftArt.cs: missing memory/waiter/ownership safeguard: {marker}")
+
+
+# GameIcons is a shared native-image cache and must be bounded/trim-aware.
+game_icons = (APP / "Services" / "GameIcons.cs").read_text(encoding="utf-8")
+for marker in ("ArtMemory.OnTrim(Made, TrimMemory)", "private const int Capacity = 64",
+               "generation != _generation", "Eviction.Enqueue(path)", "while (Made.Count > Capacity"):
+    if marker not in game_icons:
+        problems.append(f"GameIcons.cs: missing trim/budget/generation guard: {marker}")
+
+# A failing keeper must not prevent the other native image caches from releasing.
+art_memory = (APP / "Services" / "ArtMemory.cs").read_text(encoding="utf-8")
+if "catch (Exception error) when (error is not OutOfMemoryException)" not in art_memory:
+    problems.append("ArtMemory.cs: one failing cache callback can prevent later caches from trimming")
+if "A picture cache failed to release on Android memory pressure" not in art_memory:
+    problems.append("ArtMemory.cs: trim callback failures are not logged")
+
+# File path reads also stay within the encoded-byte limit during the actual read.
+decoder = (APP / "AppBitmapDecoder.cs").read_text(encoding="utf-8")
+if "using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);" not in decoder or "return Decode(stream, maxPixels);" not in decoder:
+    problems.append("AppBitmapDecoder.Decode(path): path input bypasses the bounded streaming reader")
 
 if problems:
     print("\n".join(problems))

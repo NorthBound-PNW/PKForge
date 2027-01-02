@@ -35,3 +35,11 @@ undefined
 - Added trim registration and generation fencing to GiftArt's bundled image, item-art and game-icon caches. The item cache is capped at 128 and the game-icon cache at 32.
 - Fixed lost waiter callbacks for duplicate pending item/game-icon loads; each page/surface now receives its completion redraw.
 - Fixed temporary decoded bitmap retention in bundled and item-art loads. SKImages retain the pixels; the source SKBitmaps are disposed after the shared image is created. Stale worker images are disposed if memory trim advanced their generation.
+
+
+## 2027-01-02 follow-up: cache and image-input hardening
+
+- Added ArtMemory registration, 64-entry cache capacity and generation-safe completion to GameIcons. Stale pre-trim images are disposed; duplicate parallel decodes still share the first accepted image.
+- ArtMemory now isolates and logs individual non-OOM cache-release failures, then continues through every keeper.
+- AppBitmapDecoder.Decode(path) uses a bounded FileStream and the existing 32 MiB streaming cap rather than File.ReadAllBytes after a separate FileInfo length check.
+- Updated the BankChip source-guard assertion to match the actual unnamed tuple field (Item1) used by the compiler-verified disposal fix.

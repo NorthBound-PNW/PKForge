@@ -7,7 +7,22 @@ namespace PKForge.App.Services;
 public static class GameIcons
 {
     private const int Side = 128;
+    private const int Capacity = 64;
     private static readonly Dictionary<string, SKImage> Made = [];
+    private static readonly Queue<string> Eviction = new();
+    private static int _generation;
+
+    static GameIcons() => ArtMemory.OnTrim(Made, TrimMemory);
+
+    private static void TrimMemory()
+    {
+        lock (Made)
+        {
+            _generation++;
+            Made.Clear();
+            Eviction.Clear();
+        }
+    }
 
     /// <summary>A save's picture: the player's own, else its game's; null when there is none.</summary>
     public static async Task<SKImage?> OfAsync(DetectedSave? save) => save is null ? null : await ReadAsync(await GameArt.GetIconAsync(save));
@@ -22,16 +37,38 @@ public static class GameIcons
     private static async Task<SKImage?> ReadAsync(string? path)
     {
         if (path is null) return null;
-        lock (Made)
-            if (Made.TryGetValue(path, out var known)) return known;
-        var image = await Task.Run(() => Read(path));
-        if (image is null) return null;
+        int generation;
         lock (Made)
         {
-            // Two rows of one game read it at the same time: they share the first.
-            if (Made.TryAdd(path, image)) return image;
-            image.Dispose();
-            return Made[path];
+            if (Made.TryGetValue(path, out var known)) return known;
+            generation = _generation;
+        }
+
+        var image = await Task.Run(() => Read(path)).ConfigureAwait(false);
+        if (image is null) return null;
+
+        lock (Made)
+        {
+            // A memory trim can run while the worker decodes. Never restore an image that
+            // belongs to the previous cache generation.
+            if (generation != _generation)
+            {
+                image.Dispose();
+                return null;
+            }
+
+            // Two rows of one game can read it at the same time: they share the first.
+            if (Made.TryGetValue(path, out var known))
+            {
+                image.Dispose();
+                return known;
+            }
+
+            Made[path] = image;
+            Eviction.Enqueue(path);
+            while (Made.Count > Capacity && Eviction.TryDequeue(out var oldest))
+                Made.Remove(oldest);
+            return image;
         }
     }
 

@@ -18,3 +18,8 @@ undefined
 
 - Preload Mystery Gift flags/egg, then load more than 128 unique item images and 32 unique game icons. Confirm the caches remain bounded and the visible card/ribbon redraws on completion.
 - Trigger Android memory trim during bundled, item and game-icon loads. Confirm stale completions are discarded, all waiters are notified, and a later request reloads into the current cache generation.
+
+
+- Load more than 64 distinct game icons, then trigger Android memory trim while another game icon is decoding. Verify the cache remains bounded and no pre-trim image is restored.
+- Simulate a non-OOM exception from one trim keeper and verify later keepers still run.
+- Replace/grow an image file during decoding in a controlled test and verify the streaming reader never buffers more than the encoded-byte cap.

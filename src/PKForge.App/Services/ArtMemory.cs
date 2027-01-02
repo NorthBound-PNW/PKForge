@@ -17,7 +17,16 @@ internal static class ArtMemory
     /// <summary>From the UI thread.</summary>
     public static void Trim()
     {
-        foreach (var (_, release) in Keepers.ToArray()) release();
+        foreach (var (_, release) in Keepers.ToArray())
+        {
+            try { release(); }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                // One cache must not prevent the remaining owners from releasing their images.
+                AppLog.Error("memory", "A picture cache failed to release on Android memory pressure", error);
+            }
+        }
+
         AppLog.Info("memory", "Android is short of memory: pictures let go");
         // The pixels are native: the collector does not see their weight and would take its time.
         _ = Task.Run(static () => GC.Collect());

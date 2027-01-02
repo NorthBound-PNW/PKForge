@@ -33,3 +33,10 @@ undefined
 - Mystery Gift bundled flags/bow/egg, item images and game icons now participate in Android low-memory trimming. Item and game-icon caches have explicit capacities; all cache families use generations so pre-trim workers cannot reinsert stale images.
 - Item/game-image loaders retain every waiting redraw callback, not just the first consumer. The bundled-image getter can queue an asynchronous reload after memory trim.
 - Decoded/reduced item bitmaps and bundled image bitmaps are disposed immediately after their SKImage has retained the pixel reference; never-published stale SKImages are disposed on generation mismatch.
+
+
+### Additional cache and file-input hardening
+
+- GameIcons' shared 128px native-image dictionary was unbounded and did not participate in ArtMemory. It now has a 64-image FIFO cap, trim registration, and generation checks so images decoded before a trim are disposed rather than restored to the cache afterward.
+- ArtMemory now catches/logs an individual non-OOM cache-release failure and continues through the remaining keepers. A single bad cache can no longer prevent other native image caches from responding to Android memory pressure.
+- AppBitmapDecoder path input now opens a bounded FileStream and routes it through the same chunk-limited stream decoder. The byte limit is enforced during the actual read as well as on the initial file length, avoiding a file-size check/read race.
