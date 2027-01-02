@@ -190,3 +190,19 @@ The current project targets `net10.0-android` with `SupportedOSPlatformVersion=2
 The same guidance documents a distinct .NET 10 startup-hang class involving the new Java-to-C# marshal methods, recommending `AndroidEnableMarshalMethods=false` as the workaround ([marshal-method guidance](https://learn.microsoft.com/en-us/dotnet/maui/whats-new/dotnet-10#marshal-methods-enabled-by-default)). PKForge already sets this property explicitly to `false`; the known workaround is therefore already present and should not be repeated as a proposed fix.
 
 This API-22/desugaring warning is not proof of the Run #131 freeze. The observed outer boundary is still `MauiAppBuilder.Build()`, but the Fire OS report has no managed call site and the current source audit has not shown which initializer is blocked. In particular, do not raise `SupportedOSPlatformVersion` to 24: that would exclude the exact Fire HD 10 target rather than repair it. Do not disable desugaring without a dependency/runtime compatibility analysis. The next useful evidence remains a per-phase startup trace or a controlled runtime-version comparison that can distinguish provider construction, individual MAUI initializers, and API-22 desugaring behavior.
+
+
+### MAUI 9.0.120-on-.NET 10 framework isolation candidate
+
+A related upstream report, [dotnet/maui #34375](https://github.com/dotnet/maui/issues/34375), describes a .NET MAUI 10.0.20 Android startup that never reaches its main page and blocks in a low-level synchronization wait. The reporter identified MAUI 9.0.120 as the last version that worked, but supplied no reproduction project and the MAUI maintainers closed the report in October 2026 because they could not diagnose it. This is a close symptom/version match, not proof of a shared defect.
+
+A source comparison between MAUI 9.0.120 and 10.0.20 narrows what changes across the framework boundary:
+- The Android `Dispatcher.Android.cs` and Java `PlatformDispatcher` implementations are byte-for-byte identical.
+- `MauiApp.InitializeAppServices()` is identical; both versions execute registered `IMauiInitializeService` implementations during `Build()`.
+- The font initializer is identical.
+- `MauiAppBuilder` in MAUI 10 newly implements `IHostApplicationBuilder`, registers host-environment/metrics services, and enables environment-variable and MAUI-diagnostics defaults. This increases the default service-registration/hosting surface compared with MAUI 9.
+- The Essentials initializer has only a small Android preprocessor cleanup between these two specific tags; the larger DI-bridging change appears later in MAUI 10.0.130, so 10.0.130 is not assumed to be a startup fix.
+
+The current branch therefore changes only the direct MAUI package reference from 10.0.20 to 9.0.120 while keeping `TargetFramework=net10.0-android`, SDK/workload 10.0.403, API-22 minimum, the existing SkiaSharp.Views package 3.116.1, and the app source unchanged. NuGet lists MAUI 9.0.120 packages as compatible with .NET 10 targets and their Core dependency floor is Microsoft.Extensions 9.0.9; this experiment can therefore test the older MAUI + Microsoft.Extensions 9 line while preserving the .NET 10 Android runtime/toolchain. The existing Android 5.1 compatibility and marshal-method settings remain unchanged.
+
+This is an isolation candidate, not yet a device candidate. Current-head CI must resolve the expected MAUI 9.0.120 dependency graph, pass both test suites and the source verifier, compile the Android app with warnings-as-errors, and pass APK verification. The resolved package graph must be inspected to confirm that Microsoft.Extensions.DependencyInjection and related Extensions packages actually resolve to the 9.0.x line rather than 10.0.x. A successful CI build is not proof of physical startup. Do not install it until the changed framework/DI path is confirmed and the APK is independently verified.
