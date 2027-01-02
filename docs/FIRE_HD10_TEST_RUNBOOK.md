@@ -14,3 +14,7 @@ undefined
 
 
 - Open two UI surfaces that request the same not-yet-loaded DialPictures and EvolutionPictures asset. Both must redraw after the single shared load completes. Trigger memory trim during those loads; stale images must be disposed and callers must retry against the new generation.
+
+
+- Preload Mystery Gift flags/egg, then load more than 128 unique item images and 32 unique game icons. Confirm the caches remain bounded and the visible card/ribbon redraws on completion.
+- Trigger Android memory trim during bundled, item and game-icon loads. Confirm stale completions are discarded, all waiters are notified, and a later request reloads into the current cache generation.

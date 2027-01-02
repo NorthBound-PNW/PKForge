@@ -277,6 +277,18 @@ for marker in ("static EvolutionPictures() => ArtMemory.OnTrim(Made, TrimMemory)
     if marker not in evolution_pictures:
         problems.append(f"EvolutionPictures: missing waiter or trim safeguard: {marker}")
 
+
+gift_art = (ROOT / "src" / "PKForge.App" / "Views" / "GiftArt.cs").read_text(encoding="utf-8")
+for marker in ("ArtMemory.OnTrim(Bundled, TrimBundled)", "ArtMemory.OnTrim(Items, TrimItems)",
+               "ArtMemory.OnTrim(GameIcons, TrimGameIcons)", "generation == _bundledGeneration",
+               "generation == _itemsGeneration", "generation == _gameIconsGeneration",
+               "if (!accepted) art?.Image.Dispose();", "if (!accepted) image?.Dispose();",
+               "Dictionary<string, List<Action>> ItemsLoading",
+               "Dictionary<string, List<Action>> GameIconsLoading",
+               "private const int ItemCacheCapacity = 128", "private const int GameIconCacheCapacity = 32"):
+    if marker not in gift_art:
+        problems.append(f"GiftArt.cs: missing memory/waiter/ownership safeguard: {marker}")
+
 if problems:
     print("\n".join(problems))
     sys.exit(1)

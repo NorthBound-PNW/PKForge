@@ -26,3 +26,10 @@ undefined
 
 - DialPictures (Home/Save Dial game banners, logos and icons) used to read and write its shared dictionaries from both the UI thread and its background loader without a lock. The loader now uses a single gate, fans out all waiting redraws on the UI thread, and rejects/disposes results from before an Android memory trim.
 - EvolutionPictures previously used a HashSet for in-flight items, so a second screen asking for the same not-yet-loaded evolution item did not register its redraw callback. It now keeps a callback list per item, invokes every waiter on completion, and fences stale pre-trim images so they are not restored after clearing the cache.
+
+
+### Mystery Gift image cache lifecycle
+
+- Mystery Gift bundled flags/bow/egg, item images and game icons now participate in Android low-memory trimming. Item and game-icon caches have explicit capacities; all cache families use generations so pre-trim workers cannot reinsert stale images.
+- Item/game-image loaders retain every waiting redraw callback, not just the first consumer. The bundled-image getter can queue an asynchronous reload after memory trim.
+- Decoded/reduced item bitmaps and bundled image bitmaps are disposed immediately after their SKImage has retained the pixel reference; never-published stale SKImages are disposed on generation mismatch.

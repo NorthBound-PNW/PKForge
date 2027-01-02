@@ -28,3 +28,10 @@ undefined
 
 - Fixed data races in DialPictures: its UI readers and Task-run loader previously accessed Made/Loading concurrently without synchronization. Added a shared lock, callback fan-out, main-thread notification and a low-memory generation fence.
 - Fixed EvolutionPictures' lost-waiter issue: it formerly stored only a HashSet of loading item IDs, silently dropping redraw callbacks from any second consumer. Loading is now a callback list per item; trim clears the image cache, wakes pending consumers, and stale pre-trim images are disposed rather than cached.
+
+
+## 2027-01-02 follow-up: Mystery Gift cache lifecycle
+
+- Added trim registration and generation fencing to GiftArt's bundled image, item-art and game-icon caches. The item cache is capped at 128 and the game-icon cache at 32.
+- Fixed lost waiter callbacks for duplicate pending item/game-icon loads; each page/surface now receives its completion redraw.
+- Fixed temporary decoded bitmap retention in bundled and item-art loads. SKImages retain the pixels; the source SKBitmaps are disposed after the shared image is created. Stale worker images are disposed if memory trim advanced their generation.
