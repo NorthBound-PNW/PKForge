@@ -1,5 +1,6 @@
 using PKForge.App.Theme;
 using PKForge.App.Views;
+using PKForge.Chrome;
 using SkiaSharp;
 
 namespace PKForge.App.Services;
