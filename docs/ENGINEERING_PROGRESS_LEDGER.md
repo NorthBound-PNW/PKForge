@@ -1,0 +1,253 @@
+undefined
+
+## 2027-01-01 follow-up: SpriteService late-load race
+
+- Fixed a memory-pressure race in SpriteService: its low-memory callback previously cleared cache dictionaries but did not invalidate in-flight asynchronous workers. Added a cache-generation fence shared by ordinary sprites, balls, version sprites, Showdown fronts, shiny sprites and BDSP icons, plus a separate generation for the global Showdown icon sheet. Results from before a trim are discarded and disposed instead of inserted after memory trim. The icon-sheet waiter queue is released on trim so visible surfaces can ask again.
+- Moved final source-guard failure/success reporting to the actual end of the Python script. Previously AutopilotArt and SaveDial checks were placed after an early final block and could report success before those checks ran.
+
+
+## 2027-01-01 follow-up: first Android compile diagnostics
+
+- Run 53217068302 passed Domain tests (2,695), Engine tests (3,112) and the source guard, then failed the Android compile with seven errors. Fixed the two missing AppAssetImageCache imports, changed Home setup completion to atomically set the int update flag, supplied EditorLab's touch repaint callback to its asynchronous ribbon loader, made Pokepark's waiter-list extraction nullable-safe, and removed the now-unused single/multi picker launch flags.
+
+
+## 2027-01-01 follow-up: Pokepark rejected native bitmap release
+
+- Corrected a native-memory lifetime gap: Pokepark's generation check rejected pre-trim sheet and portrait results but did not explicitly dispose their never-published bitmaps. Those rejected results are now disposed immediately. Published cache entries are still only dereferenced on trim/eviction so active painters remain safe.
+- Corrected a stale LegalizerService comment: the source-built AutoMod configuration keeps its normal pinned-project version check and does not enable AutoMod development mode.
+
+
+## 2027-01-01 follow-up: Bank UI image lifetime
+
+- Added low-memory trimming and generation fencing to BankBoxArt wallpapers and the ChipItems item-art cache. Old workers cannot repopulate a cache after trim; never-published bitmap/image results are explicitly disposed and pending views are notified.
+- Corrected ChipItems bitmap ownership: the source is transferred to GiftArt.Small (which may return it or replace it); the resulting SKImage is created and the final SKBitmap disposed immediately.
+- Added BoxOverview subset-cache clearing because its static dictionary keys included the source SKBitmap, keeping the large Showdown icon sheet alive after SpriteService had dropped it.
+
+
+## 2027-01-01 follow-up: DialPictures/EvolutionPictures concurrency
+
+- Fixed data races in DialPictures: its UI readers and Task-run loader previously accessed Made/Loading concurrently without synchronization. Added a shared lock, callback fan-out, main-thread notification and a low-memory generation fence.
+- Fixed EvolutionPictures' lost-waiter issue: it formerly stored only a HashSet of loading item IDs, silently dropping redraw callbacks from any second consumer. Loading is now a callback list per item; trim clears the image cache, wakes pending consumers, and stale pre-trim images are disposed rather than cached.
+
+
+## 2027-01-02 follow-up: Mystery Gift cache lifecycle
+
+- Added trim registration and generation fencing to GiftArt's bundled image, item-art and game-icon caches. The item cache is capped at 128 and the game-icon cache at 32.
+- Fixed lost waiter callbacks for duplicate pending item/game-icon loads; each page/surface now receives its completion redraw.
+- Fixed temporary decoded bitmap retention in bundled and item-art loads. SKImages retain the pixels; the source SKBitmaps are disposed after the shared image is created. Stale worker images are disposed if memory trim advanced their generation.
+
+
+## 2027-01-02 follow-up: cache and image-input hardening
+
+- Added ArtMemory registration, 64-entry cache capacity and generation-safe completion to GameIcons. Stale pre-trim images are disposed; duplicate parallel decodes still share the first accepted image.
+- ArtMemory now isolates and logs individual non-OOM cache-release failures, then continues through every keeper.
+- AppBitmapDecoder.Decode(path) uses a bounded FileStream and the existing 32 MiB streaming cap rather than File.ReadAllBytes after a separate FileInfo length check.
+- Updated the BankChip source-guard assertion to match the actual unnamed tuple field (Item1) used by the compiler-verified disposal fix.
+
+
+## 2027-01-02 follow-up: PKSM and picker icon paint paths
+
+- Extended AppAssetImageCache with per-key completion callbacks, a worker file-path loader and a worker-generated bitmap loader. Completion callbacks are marshalled to the UI thread; pre-trim workers remain generation-fenced.
+- Added PksmIconImageCache and migrated CryButton, SymbolArt and LeanSheet native-colour icon decoding off the Skia paint path. PadMenu and PickerMenu will use the same callback surface in the follow-on row-model change.
+
+
+## 2027-01-02 follow-up: menu-row icon completion
+
+- Migrated PadMenu's semantic PKSM icon loading to PksmIconImageCache and added a local row rebuild callback so the initially iconless row is actually re-created when the shared cache completes.
+- Migrated PickerMenu file-backed icons to AppAssetImageCache.GetFile and remove/rebuild the per-item PickerLine when its file image completes. The callback runs on the UI thread; stale cache generations wake the row to retry.
+- PksmIcons.GetPng now reads/tints outside its byte-cache lock, and its cache clears on memory trim/theme change using a generation fence.
+
+
+## 2027-01-02 follow-up: menu-held image references
+
+- Added ArtMemory callbacks to live PadMenu and PickerMenu instances so row models cannot pin SKImages after the shared image cache clears. PadMenu uses one instance row builder for both asynchronous completion and post-trim reload; PickerMenu clears cached rows and recreates visible rows lazily.
+- Corrected the PKSM byte-cache source guard to validate the two short dictionary lock scopes (lookup and commit) without falsely flagging the valid post-decode commit lock.
+
+
+## 2027-01-02 follow-up: Home cover and Save Dial ribbon caches
+
+- Replaced HomePage.Stage's static cover dictionary with HomeStageCoverCache: 48-entry cap, synchronization, request deduplication, waiter fan-out and generation fences on trim. The old cache raced UI reads against background writes.
+- Replaced SaveDial.Edit.SmallPicture's synchronous file decode in ribbon paint with a worker loader. Its 48-entry native image cache is trim-registered and generation fenced; old action-layer references are dropped when memory pressure occurs, and completion calls the editor's own Redraw/Arrived lifecycle.
+- ArtMemory now catches non-OOM logging failures while continuing remaining cache releases and invalidates active surfaces after trim.
+
+
+## 2027-01-02 follow-up: keep async asset bootstrap off the render thread
+
+- Fixed an async-startup trap in AppAssetImageCache.Get: invoking an async lambda can execute its initial platform asset-open call synchronously before the first await completes. The whole packaged-asset open now begins inside Task.Run.
+- Made GameIcons.OfAsync resolve custom/bundled art paths on a worker. GameArt performs file checks and can begin a packaged-file open before its first asynchronous suspension; those operations must not start from a paint callback.
+- Made HomeStageCoverCache start the supplied loader on a worker, rather than trusting that an arbitrary async delegate yields before doing work.
+- Added source-guard assertions for all three worker-entry contracts. These are source-level regression checks; current-head CI and Fire HD 10 physical acceptance remain outstanding.
+
+
+## 2027-01-02 follow-up: remove synchronous PKSM image decoding from ChipArt
+
+- ChipArt.IconImage was still opening/tinting a PKSM PNG and decoding an SKBitmap synchronously from Skia paint callbacks. Home's first StageTop paint calls it for the achievements icon, so this was on the critical first-visible-frame path.
+- Replaced the unbounded static ChipArt icon dictionary and synchronous decoder with PksmIconImageCache, which uses AppAssetImageCache's bounded, trim-aware worker loader and global weak canvas invalidation. The first frame draws without the optional icon; the icon appears after its worker load completes.
+- Added source-guard checks preventing direct PKSM byte loading, bitmap decoding or a new unbounded icon dictionary in ChipKit.
+
+
+## 2027-01-02 follow-up: bound AppAssetImageCache by native pixel memory
+
+- Added a 32 MiB retained-pixel budget in addition to the existing 128-entry cap. Cache insertion accounts for each SKImage's width × height × 4 bytes and evicts FIFO entries until both limits are met; memory trim resets the byte accounting.
+- Limited AppAssetImageCache's concurrent image loads/decodes to two. Packaged-file opens, user-file decodes and generated/tinted PKSM icon work all acquire the same semaphore on workers; the UI/render thread never waits on it.
+- Added source-guard assertions for the byte budget, pixel accounting, two-worker semaphore and release-on-failure pattern. The cache budget covers AppAssetImageCache's retained images, not every native image cache in the application; other cache families retain their own limits.
+
+
+## 2027-01-02 follow-up: serialize full-size GameIcons decodes
+
+- GameIcons.OfAllAsync could schedule many source-image decodes at once while a save shelf was being populated. Although retained thumbnails are 128px, each worker first decodes the original file, which may consume several MiB of native memory.
+- Added a one-at-a-time decode semaphore around GameIcons.Read(path), released in finally. Cache lookups, path resolution, generation fences and bounded 64-thumbnail cache remain unchanged.
+- Added source-guard assertions for the serialized decode and finally-based release.
+
+
+## 2027-01-02 follow-up: remove Android battery binder reads from paint
+
+- BatteryGauge.PaintNow previously called Read(), which performs synchronous Context.RegisterReceiver(null, ACTION_BATTERY_CHANGED) from HomePage.StageTop's Skia paint callback. The MAUI BatteryGauge constructor/Loaded path also performed the same synchronous call.
+- Replaced these calls with a cached level/charging snapshot. RequestRefresh coalesces requests and samples BatteryManager on a background Task.Run; all drawing paths read only the cached values. Completion invalidates active Skia surfaces through ArtInvalidator.
+- The indicator retains its minute refresh cadence and uses a full-battery fallback until the first background sample completes. Added guard assertions that prevent a synchronous Read from returning to PaintNow.
+
+
+## 2027-01-02 follow-up: avoid duplicate same-key GameIcons decodes
+
+- Tightened GameIcons.ReadAsync so its one-at-a-time semaphore covers cache lookup, source decode, generation validation and insertion. Concurrent calls for the same game now wait for the first result and return the cached image instead of decoding the same source again.
+- The source guard checks that cache lookup and decode stay inside the serialized operation.
+
+
+## 2027-01-02 follow-up: make MAUI PKSM icon stream loading explicitly asynchronous
+
+- PksmIcons.Source previously used IconStream.Source with the synchronous ImageSource.FromStream overload. MAUI currently dispatches that factory to Task.Run, but the implementation's UI-thread safety depended on framework behavior.
+- Replaced it with the explicit cancellation-aware async ImageSource.FromStream overload and wrapped PksmIcons.GetPng in Task.Run. Package-file open, bitmap tint/decode and PNG encoding now have an explicit worker boundary in application code.
+- Added source-guard checks to prevent the ImageSource factory from reverting to a synchronous GetPng call.
+
+
+## 2027-01-02 follow-up: keep Android clock/calendar formatting off the first render
+
+- DeviceTime.ClockText previously formatted the Android clock synchronously on its first cache miss. HomePage.StageTop calls this property from its Skia paint callback; StatusClock also refreshes it during construction. The property now returns its last cached value immediately (initially --:--) and coalesces native formatting on a worker. Completion updates the clock cache and invalidates active canvases.
+- DsChrome.BackdropMonth previously forced a synchronous Java Calendar read on API 21–22 even though DsChrome.ThemeArt deliberately disables seasonal PNGs on those versions. It now bypasses the unused month lookup on API 21–22; API 23+ and other platforms retain local-season selection.
+- Added source guards for the non-blocking clock getter, worker formatting/repaint and legacy-API month bypass.
+
+
+## 2027-01-02 follow-up: move save-identity JSON loading off startup
+
+- App.CreateRoot explicitly resolves ISaveIdentityStore before constructing HomePage. JsonSaveIdentityStore previously called File.Exists + File.ReadAllText + JSON deserialization synchronously in its constructor, placing optional per-save personalization data on the splash-screen critical path.
+- The constructor now starts LoadInBackground with Task.Run and returns an empty cache immediately. Get remains a non-blocking cache-only lookup. Once the file loads, entries are merged under the gate and Changed is raised per loaded document so a shelf scan that won the race can resolve the saved identity afterward.
+- User-initiated Set waits for WhenLoaded before its atomic rewrite. This keeps an immediate rename/format choice from overwriting identities that the background read has not imported yet; persistence itself remains synchronous as before.
+- The source guard now verifies worker-only construction, a completion contract, the write-before-rewrite barrier and post-load notifications. Domain tests now await WhenLoaded and cover early writes preserving existing entries.
+
+
+## 2027-01-02 follow-up: remove the startup log append from MAUI construction
+
+- AppLog.Install must attach process/Android crash handlers immediately, but its final Info("app", "Started …") previously performed Directory.CreateDirectory/File.AppendAllText synchronously before MauiApp.CreateBuilder.
+- Kept handler installation synchronous and moved only that optional startup log append to Task.Run. App.Trace startup boundaries still go straight to Android logcat; normal AppLog writes remain unchanged.
+- Added a source guard so the startup file append cannot silently return to the splash-screen critical path.
+
+
+## 2027-01-02 correction: restore the executable AppLog startup queue
+
+- The previous AppLog source edit accidentally wrote literal backslash-n sequences into a single-line // comment. That caused the intended Task.Run startup log statement to be commented out.
+- Replaced the malformed single physical line with three real C# source lines. Crash-hook installation remains synchronous; the initial Info append now actually runs on a worker.
+- Tightened the source guard to require the Task.Run statement at the start of a real physical source line and reject a literal escaped-newline sequence in the Install block. A commented copy of the marker can no longer pass.
+- This was a defect in the latest source edit, not the cause of the historical Fire HD 10 splash freeze; the affected current-head code had not yet been built or installed.
+
+
+## 2027-01-02 follow-up: remove conditional achievement-book I/O from app construction
+
+- App's constructor calls ColorThemeSetting.ApplyStored before Home is built. A saved reward theme made RewardGate.Earned call AchievementStore.Read synchronously, which checks/reads/deserializes achievements.json on the startup thread.
+- RewardGate now exposes Warm and keeps an asynchronous, generation-fenced earned-id snapshot. Cache misses return an empty snapshot while a Task.Run reads the store. Store changes invalidate the generation and schedule a replacement worker; stale results cannot overwrite the newer book.
+- ColorThemeSetting applies the default immediately for a saved reward theme, then restores the saved theme on the UI thread after RewardGate reports the real snapshot. Free themes remain immediate.
+- Both hardware and touch theme pickers subscribe to RewardGate.Changed, repaint after the snapshot arrives and unsubscribe when closed, so temporarily locked themes do not remain stale.
+- Added source-guard assertions that the Earned caller contains no store read, the load is worker-backed/generation-fenced, and views subscribe/unsubscribe.
+
+
+## 2027-01-02 follow-up: close the already-loaded reward-snapshot race
+
+- Added RewardGate.IsReady and made ColorThemeSetting.ApplyStored check it immediately after Warm. The Changed event handles a load that completes later; IsReady handles a snapshot that was published before ApplyStored subscribed.
+- Added a source-guard assertion for this already-loaded path.
+
+
+## 2027-01-02 follow-up: retry reward snapshot after Home's first draw
+
+- App constructor requests RewardGate.Warm for a persisted reward theme. If the MAUI service provider is not ready at that exact point, the store cannot yet be resolved and no worker can start.
+- Home now retries RewardGate.Warm behind the real first-draw gate. The call only resolves the lightweight singleton and schedules the store read on a worker; it never waits for the achievement file.
+- The source guard now requires the first-draw retry.
+
+
+## 2027-01-02 follow-up: rebuild Home after an earned reward theme is restored
+
+- MAUI controls capture theme token colors when Home is constructed. Changing ColorTheme.Current alone would update Skia painters on their next paint but could leave already-created MAUI controls in the temporary default palette.
+- When the background achievement snapshot completes, ColorThemeSetting now compares the desired theme to the current one, applies it, and reuses App.ReloadForThemeAsync to rebuild Home and its MAUI controls. It avoids a rebuild if the resolved theme is unchanged, and logs non-fatal rebuild failures.
+
+
+## 2027-01-02 follow-up: do not rebuild Home underneath the setup overlay
+
+- SetupWizard attaches a native view directly to the Activity decor view and retains a HomePage reference. Replacing Window.Page while it is active could leave that overlay operating against a retired Home instance.
+- ColorThemeSetting.ApplyRewardThemeAsync now awaits SetupWizard.OverAsync before applying/reloading the saved reward theme, then re-reads the stored preference because setup may have chosen a different theme while the achievement snapshot was loading.
+- Added the setup-overlap condition to the Fire HD 10 source guard.
+
+
+## 2027-01-02 compile-safety correction: import the setup wizard namespace
+
+- The new setup-overlay completion barrier references SetupWizard from ColorThemeSetting, which is in a sibling namespace. The project has no global using for PKForge.App.Views, so an explicit using was added.
+- Added a source-guard check to catch removal of that import.
+
+
+## 2027-01-02 follow-up: preserve loaded save identities during archive restore
+
+- Manual run #127 on the then-current commit passed dependency restore but Domain tests exposed two stale synchronous test reads: GameCardRulesTests and CustomGameArtTests reopened JsonSaveIdentityStore and called its deliberately cache-only Get before WhenLoaded completed. Updated both tests to await the load contract rather than making the startup read block again.
+- Audited the same asynchronous contract in production consumers. DataArchive.Restore is an explicit synchronous import operation and compares incoming identities against the current device's identities. It now waits for JsonSaveIdentityStore.WhenLoaded before checking whether an incoming identity already exists. This closes a real race where the not-yet-loaded cache could make an existing local customization appear absent and allow archive data to replace it.
+- The existing DataArchiveTests.ImportMergesAndNeverOverwritesWhatIsHere regression verifies that an identity already on the device remains the winner during import.
+- Run #127 (53247986241, commit 7d785520e264cc07b14b2a9049480a5baf55624a) failed in Domain tests before Engine tests, source verification or Android compilation: 2,694 passed and two tests failed on the premature cache reads. Its result does not validate the subsequent corrections.
+- The branch now includes the test-contract corrections, the archive-restore wait for persisted identities, and a source-guard assertion that prevents that wait from being removed. The latest branch state including this ledger update has not been validated by CI; a new run against the branch tip is required. No APK has been produced or approved for installation.
+
+## 2027-01-02 CI follow-up: source-verifier syntax repair
+
+- Manual run #128 ([53251193210](https://github.com/NorthBound-PNW/PKForge/actions/runs/53251193210)) validated commit 3b22c8399e4ed2e985b9e3ee7a4e5ff292379d78: restore succeeded; Domain tests passed 2,696/2,696 and Engine tests passed 3,112/3,112.
+- The next step failed before Android compilation because scripts/verify-fire-hd10-source.py contained a malformed leftover fragment (a detached AppLog assertion and unmatched closing parenthesis) after an early result block. This was a verifier syntax error, not an application or test failure.
+- Removed the seven malformed/duplicate lines and the premature result block. The sole final problems check and success message remain at the end, after all guard assertions.
+- Fix committed as 29c4b77244d3a55fb511e98497979b17963937a3. The exact new head has not yet run through CI; source-guard syntax and assertions, Android compilation, APK verification and artifact production remain pending. No APK has been approved for installation.
+
+## 2027-01-02 verifier repair follow-through
+
+- A final structure review after commit 29c4b772 found that the first cleanup was incomplete: a detached AppLog fragment remained later in the file, along with a duplicated mid-file problems/exit/success block that would have stopped later checks from running.
+- Removed that complete stale fragment in commit 66e1faf102811716bb059c8dae8c36c69a4075ad. The AppLog executable-line assertions remain in their proper section near the beginning. The file now has only the intentional early rejection for forbidden direct Skia image decoders and one final aggregate problems/exit/success block at the end. The archive identity-load assertion remains in place.
+- This repair has been reviewed structurally through the full source layout, but it has not yet been executed by CI or locally compiled with Python. The next manual Actions run must validate Python parsing, all source assertions, Android compilation, APK compatibility and artifact creation. No APK is approved for installation.
+
+
+## 2027-01-02 CI follow-up: source-guard false-positive repair
+
+- Manual run #129 ([53252454558](https://github.com/NorthBound-PNW/PKForge/actions/runs/53252454558)) validated commit 740f50da90eea78b4fdccd79192faea9d8c0f1f2: restore succeeded; Domain tests passed 2,696/2,696; Engine tests passed 3,112/3,112.
+- The Fire HD 10 source verifier then reported five findings in three areas. Review of the exact source and failing checks showed they were verifier extraction false positives, not missing production safeguards:
+  - The ClockText source slice included the following RequestClockRefresh worker helper, so its legitimate ReadClockText call was mistaken for a synchronous getter call.
+  - The BackdropMonth end-boundary search looked for GridBackground, which is declared earlier in DsKit.cs; it returned no valid end boundary and caused the check to inspect an empty slice.
+  - Three duplicated Save Dial checks searched from the paint/request method through the trailing async loader, so they treated the expected AppBitmapDecoder.Decode call inside Task.Run as synchronous UI decoding.
+- The production code at the tested commit already queues clock formatting to Task.Run and returns cached text; skips the unused calendar lookup on Android API 21–22; and decodes Save Dial ribbon pictures inside an awaited Task.Run worker.
+- Corrected the source verifier to use forward, method-specific boundaries. The Save Dial assertion now rejects decoding in the paint/request path and separately requires the decoder call to remain inside the Task.Run lambda. All three duplicated guard instances were corrected.
+- A boundary sanity check against the exact current production files passed for all four conditions (clock getter, API 22 calendar skip, no decode in request path, decode inside worker). This is not a substitute for executing the complete verifier or compiling Android.
+- The failed run did not reach Android compilation, APK packaging or APK compatibility verification. No APK was produced or approved for installation. The corrected verifier must pass in a new CI run before any install decision.
+
+
+## 2027-01-02 — Android compile follow-up (run #130, attempt 2)
+
+- Run #130 attempt 2 reran the failed job at `df48dc51c736fe800e264f3adca610c007120c4c`. All 2,696 Domain tests and all 3,112 Engine tests passed; the Fire HD 10 source verifier passed.
+- Android compilation then exposed two compile-time integration errors in the async-art retrofit: `PksmIconImageCache` used `ColorTheme` without importing its `PKForge.Chrome` namespace, and `DialEditor.Touch.Met.Badge` called `SaveDial.SmallPicture` without the now-required repaint callback.
+- Fix: explicitly import `PKForge.Chrome`; pass `ArtInvalidator.InvalidateAll` as the callback from the static DialEditor ribbon badge so a worker-loaded picture invalidates registered canvases on the UI thread, matching the existing async cache contract.
+- These are compile integration fixes, not a change to decoding behavior. No APK was produced by attempt 2; run CI again to validate both compilation and APK packaging/compatibility before considering any diagnostic installation.
+
+
+## 2027-01-02 device follow-up: Run #131 freeze is inside MAUI Build
+
+- The physical Fire HD 10 run of diagnostic package `org.pkforge.app.diag53255912517a1` still freezes before the Home screen. The focused log ends at `CreateMauiApp enter` followed by `builder.Build()`; there is no `start.maui-build`, `App ctor` or `CreateWindow enter`. The earlier Fast Deployment native abort is therefore not the current failure.
+- The full Fire OS 5.1.1 bug report confirms process PID 21184 remained alive with RSS 67,128 KB at capture. The main thread's kernel wait channel is `futex_wait_queue_me`; the .NET worker threads are idle in futex waits. This makes an OOM kill unlikely and is consistent with a synchronous wait, but the report does not contain the managed .NET call stack or identify the lock/call site. Do not claim a root cause from the futex name alone.
+- Framework review of .NET MAUI 10 shows `MauiAppBuilder.Build()` synchronously creates the service provider and then calls `InitializeAppServices()`; that method resolves all `IMauiInitializeService` instances and executes each `Initialize(IServiceProvider)` before returning the app. Those hooks run before PKForge's `App()` constructor. The app's `ConfigureFonts` also contributes a MAUI initializer, so a block there is one candidate among several, not a proven culprit.
+- Added diagnostic-only tracing in `MauiProgram.cs` (commit `e60c4de838c454132ae40bf28e32d7fb5e1d3876`). It lists initializer descriptors, wraps their original factories/types/instances without removing their initialization behavior, logs each initializer's resolve and Initialize entry/exit, and instruments the default DI provider factory's CreateBuilder/CreateServiceProvider phases. It also logs immediately after `MauiAppBuilder.Build()` returns. All of this is inside `#if DIAGNOSTIC`; it is not in production release builds.
+- The exact diagnostic-instrumentation commit has not yet been built or run through CI. The latest observed workflow run is still Run #131 on the prior commit `a3b41a9507624834e43a6a87a690223a1b852e93`. The GitHub Actions connector available in this session can inspect and re-run jobs, but does not expose a workflow-dispatch action. No APK is approved, and the existing Run #131 diagnostic remains the only device install. Do not install another APK until the exact new head passes current-head tests, source verifier, Android build, APK verifier and artifact inspection.
+
+
+## 2027-01-02 — bounded startup attempt 1: close identity-load race before rebuilding
+
+- Run #132 ([53264920659](https://github.com/NorthBound-PNW/PKForge/actions/runs/53264920659)) was tied to commit `5431cbb39086d3e273ab2d88b34866d6ee430a49`. Domain tests passed 2,696/2,696; Engine tests passed 3,111/3,112. The only failure was `SuspectedHackIsReadOnlyUntilAcceptedAndTheAcceptancePersists`, at the post-restart `WhyWritesAreRefused` assertion.
+- Root cause: `JsonSaveIdentityStore` deliberately loads from disk on a worker and documents that `Get` is cache-only before `WhenLoaded` completes. The test created a fresh store and immediately queried it, so the persisted `AcceptedHackRisk=true` had not yet reached the cache. This was an asynchronous-load race, not evidence that `ConfirmLayoutRisk` failed to persist the value.
+- The same timing could affect a real cold-start write if the writer read the identity cache before the preference load completed. Added `WhenLoaded` to `ISaveIdentityStore` (with a completed-task default for in-memory/custom stores) and made `SafeSaveWriter.WriteCoreAsync` await it before evaluating write policy. A user-initiated write now cannot bypass a persisted read-only lock or make a premature decision about a saved hack-risk acceptance; Home remains non-blocking.
+- Corrected the persistence test to await the restarted store's load before directly inspecting its synchronous cache, and added a deterministic deferred-store regression: a write must remain pending while identity loading is incomplete, then refuse without a file write once the persisted read-only lock becomes visible.
+- Changes are committed on `work/fire-hd10-offline-retrofit`; latest code commit before this ledger update: `4f7231a867934b4deef6f4cebb9a6240344dcae6`. The exact head has not yet been executed by CI. The connected GitHub actions available here do not expose workflow dispatch; manual `workflow_dispatch` of `.github/workflows/build.yml` is required to test the current branch tip. Do not rerun an older SHA or treat Run #132 as validation of these fixes.
+- No APK was produced by Run #132, no new diagnostic APK is authorized, and the existing Run #131 diagnostic remains the only tablet install. The next gate is current-head Domain/Engine tests, source verification, Android build, APK compatibility verification and artifact inspection before any device installation.
