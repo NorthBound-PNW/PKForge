@@ -47,7 +47,9 @@ if "Task.Run(() => GetPng(name, tint), cancellationToken)" not in icon_source:
 ds_kit = (APP / "Views" / "DsKit.cs").read_text(encoding="utf-8")
 device_time = (APP / "Services" / "DeviceTime.cs").read_text(encoding="utf-8")
 clock_start = device_time.find("public static string ClockText")
-clock_end = device_time.find("/// <summary>A localized month/day label", clock_start)
+# Stop at the next documentation block, immediately after the property.
+# The worker helper below legitimately calls ReadClockText; it is not part of the getter.
+clock_end = device_time.find("    /// <summary>\n    /// Native Android formatting", clock_start)
 clock_property = device_time[clock_start:clock_end] if clock_start >= 0 and clock_end > clock_start else ""
 if "RequestClockRefresh();" not in clock_property or "ReadClockText()" in clock_property:
     problems.append("DeviceTime.ClockText: native date formatting remains synchronous in a render caller")
@@ -57,7 +59,9 @@ if "var formatted = ReadClockText();" not in device_time or "ArtInvalidator.Inva
     problems.append("DeviceTime.ClockText: worker completion does not refresh cached text and canvases")
 
 backdrop_month_start = ds_kit.find("internal static int BackdropMonth()")
-backdrop_month_end = ds_kit.find("public static SKCanvasView GridBackground", backdrop_month_start)
+# GridBackground is declared before BackdropMonth. Bound the method at the
+# following cache field, not at the earlier GridBackground declaration.
+backdrop_month_end = ds_kit.find("    private static readonly Dictionary<string, SKImage?> ThemeArtCache", backdrop_month_start)
 backdrop_month = ds_kit[backdrop_month_start:backdrop_month_end] if backdrop_month_start >= 0 and backdrop_month_end > backdrop_month_start else ""
 if "!OperatingSystem.IsAndroidVersionAtLeast(23)" not in backdrop_month or "return DeviceTime.LocalMonth;" not in backdrop_month:
     problems.append("DsChrome.BackdropMonth: API 21–22 still queries an unused native calendar during first paint")
@@ -538,8 +542,19 @@ for marker in ("ArtMemory.OnTrim(SmallPictures, TrimSmallPictures)", "private co
                "if (!accepted) picture?.Image.Dispose();", "SmallPicture(picture, Redraw)"):
     if marker not in save_dial_edit:
         problems.append(f"SaveDial.Edit.cs: missing async ribbon-picture/cache safeguard: {marker}")
-if "AppBitmapDecoder.Decode(path)" in save_dial_edit[save_dial_edit.find("internal static (SKImage Image, SKRectI Drawn)? SmallPicture"):]:
-    problems.append("SaveDial.Edit.cs: synchronous ribbon-picture file decode remains")
+small_picture_start = save_dial_edit.find("internal static (SKImage Image, SKRectI Drawn)? SmallPicture")
+small_loader_start = save_dial_edit.find("private static async Task LoadSmallPictureAsync", small_picture_start)
+small_picture_request = save_dial_edit[small_picture_start:small_loader_start] if small_picture_start >= 0 and small_loader_start > small_picture_start else ""
+small_picture_loader = save_dial_edit[small_loader_start:] if small_loader_start >= 0 else ""
+if small_picture_start < 0 or small_loader_start <= small_picture_start or "AppBitmapDecoder.Decode(path)" in small_picture_request:
+    problems.append("SaveDial.Edit.cs: synchronous ribbon-picture decode remains in the paint/request path")
+# The actual file decode belongs in the async worker. Require it to remain inside
+# Task.Run rather than treating the worker's decode as a synchronous paint decode.
+worker_start = small_picture_loader.find("picture = await Task.Run(() =>")
+worker_decode = small_picture_loader.find("AppBitmapDecoder.Decode(path)", worker_start)
+worker_end = small_picture_loader.find("}).ConfigureAwait(false);", worker_start)
+if worker_start < 0 or worker_decode < worker_start or worker_end < worker_decode:
+    problems.append("SaveDial.Edit.cs: ribbon-picture file decode is not contained in the worker task")
 
 # Memory trim callback/logging errors cannot prevent other keepers or the global repaint.
 art_memory_source = (APP / "Services" / "ArtMemory.cs").read_text(encoding="utf-8")
@@ -954,8 +969,19 @@ for marker in ("ArtMemory.OnTrim(SmallPictures, TrimSmallPictures)", "private co
                "if (!accepted) picture?.Image.Dispose();", "SmallPicture(picture, Redraw)"):
     if marker not in save_dial_edit:
         problems.append(f"SaveDial.Edit.cs: missing async ribbon-picture/cache safeguard: {marker}")
-if "AppBitmapDecoder.Decode(path)" in save_dial_edit[save_dial_edit.find("internal static (SKImage Image, SKRectI Drawn)? SmallPicture"):]:
-    problems.append("SaveDial.Edit.cs: synchronous ribbon-picture file decode remains")
+small_picture_start = save_dial_edit.find("internal static (SKImage Image, SKRectI Drawn)? SmallPicture")
+small_loader_start = save_dial_edit.find("private static async Task LoadSmallPictureAsync", small_picture_start)
+small_picture_request = save_dial_edit[small_picture_start:small_loader_start] if small_picture_start >= 0 and small_loader_start > small_picture_start else ""
+small_picture_loader = save_dial_edit[small_loader_start:] if small_loader_start >= 0 else ""
+if small_picture_start < 0 or small_loader_start <= small_picture_start or "AppBitmapDecoder.Decode(path)" in small_picture_request:
+    problems.append("SaveDial.Edit.cs: synchronous ribbon-picture decode remains in the paint/request path")
+# The actual file decode belongs in the async worker. Require it to remain inside
+# Task.Run rather than treating the worker's decode as a synchronous paint decode.
+worker_start = small_picture_loader.find("picture = await Task.Run(() =>")
+worker_decode = small_picture_loader.find("AppBitmapDecoder.Decode(path)", worker_start)
+worker_end = small_picture_loader.find("}).ConfigureAwait(false);", worker_start)
+if worker_start < 0 or worker_decode < worker_start or worker_end < worker_decode:
+    problems.append("SaveDial.Edit.cs: ribbon-picture file decode is not contained in the worker task")
 
 # Memory trim callback/logging errors cannot prevent other keepers or the global repaint.
 art_memory_source = (APP / "Services" / "ArtMemory.cs").read_text(encoding="utf-8")
@@ -1371,8 +1397,19 @@ for marker in ("ArtMemory.OnTrim(SmallPictures, TrimSmallPictures)", "private co
                "if (!accepted) picture?.Image.Dispose();", "SmallPicture(picture, Redraw)"):
     if marker not in save_dial_edit:
         problems.append(f"SaveDial.Edit.cs: missing async ribbon-picture/cache safeguard: {marker}")
-if "AppBitmapDecoder.Decode(path)" in save_dial_edit[save_dial_edit.find("internal static (SKImage Image, SKRectI Drawn)? SmallPicture"):]:
-    problems.append("SaveDial.Edit.cs: synchronous ribbon-picture file decode remains")
+small_picture_start = save_dial_edit.find("internal static (SKImage Image, SKRectI Drawn)? SmallPicture")
+small_loader_start = save_dial_edit.find("private static async Task LoadSmallPictureAsync", small_picture_start)
+small_picture_request = save_dial_edit[small_picture_start:small_loader_start] if small_picture_start >= 0 and small_loader_start > small_picture_start else ""
+small_picture_loader = save_dial_edit[small_loader_start:] if small_loader_start >= 0 else ""
+if small_picture_start < 0 or small_loader_start <= small_picture_start or "AppBitmapDecoder.Decode(path)" in small_picture_request:
+    problems.append("SaveDial.Edit.cs: synchronous ribbon-picture decode remains in the paint/request path")
+# The actual file decode belongs in the async worker. Require it to remain inside
+# Task.Run rather than treating the worker's decode as a synchronous paint decode.
+worker_start = small_picture_loader.find("picture = await Task.Run(() =>")
+worker_decode = small_picture_loader.find("AppBitmapDecoder.Decode(path)", worker_start)
+worker_end = small_picture_loader.find("}).ConfigureAwait(false);", worker_start)
+if worker_start < 0 or worker_decode < worker_start or worker_end < worker_decode:
+    problems.append("SaveDial.Edit.cs: ribbon-picture file decode is not contained in the worker task")
 
 # Memory trim callback/logging errors cannot prevent other keepers or the global repaint.
 art_memory_source = (APP / "Services" / "ArtMemory.cs").read_text(encoding="utf-8")
