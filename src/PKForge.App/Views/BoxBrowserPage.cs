@@ -142,7 +142,7 @@ public sealed partial class BoxBrowserPage : ContentPage, IPadPagingHandler, IPa
     protected override void OnNavigatedFrom(NavigatedFromEventArgs args)
     {
         base.OnNavigatedFrom(args);
-        if (args.NavigationType == NavigationType.Push) return;
+        if (NavigatedFromCompat.IsPush(args)) return;
         DetachFromViewModel();
         FreeTouch();
     }
