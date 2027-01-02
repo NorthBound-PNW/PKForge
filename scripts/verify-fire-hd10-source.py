@@ -82,11 +82,17 @@ app_log = (APP / "Services" / "AppLog.cs").read_text(encoding="utf-8")
 install_start = app_log.find("public static void Install()")
 install_end = app_log.find("public static IReadOnlyList<string> UnseenCrashes()", install_start)
 install = app_log[install_start:install_end] if install_start >= 0 and install_end > install_start else ""
-# Match a real statement anchored at the beginning of a physical source line. A
-# comment containing the same text must never satisfy this startup contract.
+# Match a real executable statement on its own physical source line. A comment
+# containing the same text must never satisfy this startup contract.
+install_lines = [line.strip() for line in install.splitlines()]
+startup_log_line = '_ = Task.Run(() => Info("app", $"Started · {DeviceSummary()}"));'
 if r"\n" in install:
     problems.append("AppLog.Install: suspicious literal backslash-n sequence may have commented out startup code")
-if not re.search(r'(?m)^\s*_ = Task\.Run\(\(\) => Info\("app", \$"Started · \{DeviceSummary\(\)\}"\)\);\s*
+if startup_log_line not in install_lines:
+    problems.append("AppLog.Install: active background startup log statement is missing")
+if 'Info("app", $"Started · {DeviceSummary()}");' in install_lines:
+    problems.append("AppLog.Install: synchronous startup file write remains")
+
 # JsonSaveIdentityStore is explicitly resolved before Home is created. Its constructor
 # must not read the persistent JSON file on the UI/startup thread.
 identity_store = (ROOT / "src" / "PKForge.Infrastructure" / "JsonSaveIdentityStore.cs").read_text(encoding="utf-8")
