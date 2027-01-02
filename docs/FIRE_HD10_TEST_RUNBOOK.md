@@ -129,3 +129,8 @@ Source checks must isolate the method or property being evaluated rather than se
 - SaveDial.SmallPicture's paint/request path must be checked separately from LoadSmallPictureAsync. The decoder is expected inside the latter's Task.Run lambda; only a decoder call in the request/paint path is a regression.
 
 These boundaries prevent the verifier from reporting correct background work as synchronous UI work.
+
+
+### Async ribbon art repaint callbacks
+
+`SaveDial.SmallPicture(path, loaded)` requires a repaint callback because decoding completes on a worker. Every paint caller must supply the callback; the static `DialEditor` ribbon badge uses `ArtInvalidator.InvalidateAll` so registered canvases repaint when the cached image arrives. Keep the `ColorTheme` reference in `PksmIconImageCache` resolved through an explicit `using PKForge.Chrome;`.
