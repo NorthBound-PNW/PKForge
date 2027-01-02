@@ -54,44 +54,47 @@ public static class GameIcons
     private static async Task<SKImage?> ReadAsync(string? path)
     {
         if (path is null) return null;
-        int generation;
-        lock (Made)
-        {
-            if (Made.TryGetValue(path, out var known)) return known;
-            generation = _generation;
-        }
 
-        var image = await Task.Run(async () =>
+        // Serialize the lookup, source decode, generation check and insertion together. This
+        // prevents dozens of same-game rows from queueing duplicate full-size source decodes.
+        return await Task.Run(async () =>
         {
             await DecodeGate.WaitAsync().ConfigureAwait(false);
-            try { return Read(path); }
+            try
+            {
+                int generation;
+                lock (Made)
+                {
+                    if (Made.TryGetValue(path, out var cached)) return cached;
+                    generation = _generation;
+                }
+
+                var image = Read(path);
+                if (image is null) return null;
+
+                lock (Made)
+                {
+                    if (generation != _generation)
+                    {
+                        image.Dispose();
+                        return null;
+                    }
+
+                    if (Made.TryGetValue(path, out var known))
+                    {
+                        image.Dispose();
+                        return known;
+                    }
+
+                    Made[path] = image;
+                    Eviction.Enqueue(path);
+                    while (Made.Count > Capacity && Eviction.TryDequeue(out var oldest))
+                        Made.Remove(oldest);
+                    return image;
+                }
+            }
             finally { DecodeGate.Release(); }
         }).ConfigureAwait(false);
-        if (image is null) return null;
-
-        lock (Made)
-        {
-            // A memory trim can run while the worker decodes. Never restore an image that
-            // belongs to the previous cache generation.
-            if (generation != _generation)
-            {
-                image.Dispose();
-                return null;
-            }
-
-            // Two rows of one game can read it at the same time: they share the first.
-            if (Made.TryGetValue(path, out var known))
-            {
-                image.Dispose();
-                return known;
-            }
-
-            Made[path] = image;
-            Eviction.Enqueue(path);
-            while (Made.Count > Capacity && Eviction.TryDequeue(out var oldest))
-                Made.Remove(oldest);
-            return image;
-        }
     }
 
     private static SKImage? Read(string path)

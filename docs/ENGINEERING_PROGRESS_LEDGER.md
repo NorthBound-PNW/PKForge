@@ -105,3 +105,9 @@ undefined
 - BatteryGauge.PaintNow previously called Read(), which performs synchronous Context.RegisterReceiver(null, ACTION_BATTERY_CHANGED) from HomePage.StageTop's Skia paint callback. The MAUI BatteryGauge constructor/Loaded path also performed the same synchronous call.
 - Replaced these calls with a cached level/charging snapshot. RequestRefresh coalesces requests and samples BatteryManager on a background Task.Run; all drawing paths read only the cached values. Completion invalidates active Skia surfaces through ArtInvalidator.
 - The indicator retains its minute refresh cadence and uses a full-battery fallback until the first background sample completes. Added guard assertions that prevent a synchronous Read from returning to PaintNow.
+
+
+## 2027-01-02 follow-up: avoid duplicate same-key GameIcons decodes
+
+- Tightened GameIcons.ReadAsync so its one-at-a-time semaphore covers cache lookup, source decode, generation validation and insertion. Concurrent calls for the same game now wait for the first result and return the cached image instead of decoding the same source again.
+- The source guard checks that cache lookup and decode stay inside the serialized operation.

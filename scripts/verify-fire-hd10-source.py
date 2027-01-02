@@ -344,6 +344,11 @@ for marker in ("private static readonly SemaphoreSlim DecodeGate = new(1, 1);",
                "finally { DecodeGate.Release(); }"):
     if marker not in game_icons_source:
         problems.append(f"GameIcons: full-size art decodes are not serialized: {marker}")
+read_async_start = game_icons_source.find("private static async Task<SKImage?> ReadAsync(")
+read_async_end = game_icons_source.find("private static SKImage? Read(", read_async_start)
+read_async = game_icons_source[read_async_start:read_async_end] if read_async_start >= 0 and read_async_end > read_async_start else ""
+if "Made.TryGetValue(path, out var cached)" not in read_async or "var image = Read(path);" not in read_async:
+    problems.append("GameIcons.ReadAsync: cache lookup/decode must be serialized under the decode gate")
 for marker in ("Task.Run(async () =>", "GameArt.GetIconAsync(save).ConfigureAwait(false)",
                "GameArt.GetIconAsync(game).ConfigureAwait(false)"):
     if marker not in game_icons_source:
