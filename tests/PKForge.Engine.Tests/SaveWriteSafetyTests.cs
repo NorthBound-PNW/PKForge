@@ -491,8 +491,11 @@ public sealed class SaveWriteSafetyTests
             Assert.True(identities.Get("doc")?.AcceptedHackRisk);
             Assert.False(writer.AwaitsHackRisk("doc", Snap(bytes)));
 
-            // A fresh writer over the reloaded store (an app restart) honours the choice.
-            var restarted = new SafeSaveWriter(Engine, new NullBackups(), access, new JsonSaveIdentityStore(path));
+            // A fresh store loads asynchronously by design. Wait for its disk state before
+            // asserting that a new writer (an app restart) honours the persisted choice.
+            var reloadedIdentities = new JsonSaveIdentityStore(path);
+            await reloadedIdentities.WhenLoaded;
+            var restarted = new SafeSaveWriter(Engine, new NullBackups(), access, reloadedIdentities);
             Assert.Null(restarted.WhyWritesAreRefused("doc", Snap(bytes)));
             await restarted.WriteAsync("doc", Snap(bytes), candidate);
             Assert.Equal(1, access.Writes);
