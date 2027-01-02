@@ -492,7 +492,15 @@ public static class DsChrome
     }
 
     /// <summary>The month a seasonal backdrop is painted for: the device's.</summary>
-    internal static int BackdropMonth() => DeviceTime.LocalMonth;
+    internal static int BackdropMonth()
+    {
+#if ANDROID
+        // Seasonal PNG art is disabled on API 21–22, so do not query Android Calendar during
+        // the first Home background paint when that month cannot affect the rendered result.
+        if (!OperatingSystem.IsAndroidVersionAtLeast(23)) return 1;
+#endif
+        return DeviceTime.LocalMonth;
+    }
 
     private static readonly Dictionary<string, SKImage?> ThemeArtCache = new();
     private static int _themeArtFallbackLogged;

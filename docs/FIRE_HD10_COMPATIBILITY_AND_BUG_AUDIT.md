@@ -104,3 +104,10 @@ HomePage.StageTop drew BatteryGauge by calling PaintNow. PaintNow called Read(),
 ### MAUI PKSM icon stream path
 
 Home creates six destination-card Image controls through PksmIcons.Icon. Their stream source previously used the synchronous ImageSource.FromStream overload, whose current MAUI implementation schedules the factory on a worker. To avoid depending on that framework implementation detail, PksmIcons.Source now uses the explicit async stream-factory overload and invokes GetPng inside Task.Run. This keeps the package open, BitmapFactory decode/tint and PNG encoding off the UI thread by application contract. The async factory returns a fresh IconStream per request.
+
+
+### Device clock and seasonal-month lookup on the first frame
+
+DeviceTime.ClockText previously called Android DateFormat.GetTimeFormat and Java Date formatting synchronously when its 5-second cache was cold. HomePage.StageTop accesses it from the first Skia paint, and StatusClock also calls it during construction. It now returns the last cached value immediately, coalesces formatting on Task.Run, stores the result and invalidates active surfaces on completion. The initial display may briefly show --:-- until this background operation completes; it no longer holds first paint.
+
+HomePage.StageGround also selected seasonal art by reading DeviceTime.LocalMonth through Android Calendar. On API 21–22 seasonal PNG art is intentionally unavailable, so that lookup could not change the visible fallback. DsChrome.BackdropMonth now returns a harmless placeholder month on those API levels and avoids the native calendar call altogether. API 23+ behavior remains unchanged.

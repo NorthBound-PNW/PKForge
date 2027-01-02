@@ -79,3 +79,8 @@ BatteryGauge.PaintNow must only request a coalesced worker refresh and draw Snap
 ### PKSM ImageSource loading contract
 
 PksmIcons.Source must use the cancellation-aware asynchronous ImageSource.FromStream overload and run GetPng within Task.Run. This protects Home's six destination-card image sources from synchronous package I/O and image processing on the UI thread; the source guard verifies both markers.
+
+
+### Clock/calendar first-paint contract
+
+DeviceTime.ClockText must return its cached value without calling ReadClockText on a render caller; RequestClockRefresh invokes the native formatter inside Task.Run and invalidates surfaces after updating. DsChrome.BackdropMonth must bypass DeviceTime.LocalMonth on Android API 21–22 because seasonal art is unavailable there.

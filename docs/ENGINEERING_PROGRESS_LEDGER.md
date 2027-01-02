@@ -118,3 +118,10 @@ undefined
 - PksmIcons.Source previously used IconStream.Source with the synchronous ImageSource.FromStream overload. MAUI currently dispatches that factory to Task.Run, but the implementation's UI-thread safety depended on framework behavior.
 - Replaced it with the explicit cancellation-aware async ImageSource.FromStream overload and wrapped PksmIcons.GetPng in Task.Run. Package-file open, bitmap tint/decode and PNG encoding now have an explicit worker boundary in application code.
 - Added source-guard checks to prevent the ImageSource factory from reverting to a synchronous GetPng call.
+
+
+## 2027-01-02 follow-up: keep Android clock/calendar formatting off the first render
+
+- DeviceTime.ClockText previously formatted the Android clock synchronously on its first cache miss. HomePage.StageTop calls this property from its Skia paint callback; StatusClock also refreshes it during construction. The property now returns its last cached value immediately (initially --:--) and coalesces native formatting on a worker. Completion updates the clock cache and invalidates active canvases.
+- DsChrome.BackdropMonth previously forced a synchronous Java Calendar read on API 21–22 even though DsChrome.ThemeArt deliberately disables seasonal PNGs on those versions. It now bypasses the unused month lookup on API 21–22; API 23+ and other platforms retain local-season selection.
+- Added source guards for the non-blocking clock getter, worker formatting/repaint and legacy-API month bypass.

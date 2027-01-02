@@ -10,9 +10,10 @@ namespace PKForge.App.Services;
 public static class DeviceTime
 {
     private static readonly Lazy<int> CachedLocalMonth = new(() => ReadLocalDateTime().Month);
-    private static readonly object ClockGate = new();
+    private const long ClockRefreshIntervalMs = 5_000;
     private static long _clockUpdatedAt = long.MinValue;
     private static string _clockText = "--:--";
+    private static int _clockRefreshQueued;
 
     /// <summary>The device's local month, cached because seasonal art only changes monthly.</summary>
     public static int LocalMonth => CachedLocalMonth.Value;
@@ -34,22 +35,38 @@ public static class DeviceTime
         {
             var tick = Environment.TickCount64;
             var updated = Volatile.Read(ref _clockUpdatedAt);
-            if (updated != long.MinValue && tick - updated < 5_000)
-                return Volatile.Read(ref _clockText);
+            if (updated == long.MinValue || tick - updated >= ClockRefreshIntervalMs)
+                RequestClockRefresh();
+            return Volatile.Read(ref _clockText);
+        }
+    }
 
-            lock (ClockGate)
+    /// <summary>
+    /// Native Android formatting is correct for the device locale and 12/24-hour preference,
+    /// but it can touch framework resources. A paint callback only queues it and returns its
+    /// last cached text; formatting and the completion repaint happen on a worker.
+    /// </summary>
+    private static void RequestClockRefresh()
+    {
+        var tick = Environment.TickCount64;
+        var updated = Volatile.Read(ref _clockUpdatedAt);
+        if (updated != long.MinValue && tick - updated < ClockRefreshIntervalMs) return;
+        if (Interlocked.CompareExchange(ref _clockRefreshQueued, 1, 0) != 0) return;
+
+        _ = Task.Run(() =>
+        {
+            try
             {
-                tick = Environment.TickCount64;
-                updated = Volatile.Read(ref _clockUpdatedAt);
-                if (updated != long.MinValue && tick - updated < 5_000)
-                    return Volatile.Read(ref _clockText);
-
                 var formatted = ReadClockText();
                 Volatile.Write(ref _clockText, formatted);
-                Volatile.Write(ref _clockUpdatedAt, tick);
-                return formatted;
+                Volatile.Write(ref _clockUpdatedAt, Environment.TickCount64);
             }
-        }
+            finally
+            {
+                Interlocked.Exchange(ref _clockRefreshQueued, 0);
+                ArtInvalidator.InvalidateAll();
+            }
+        });
     }
 
     /// <summary>A localized month/day label, adding the year when it differs from this local year.</summary>

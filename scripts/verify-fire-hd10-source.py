@@ -43,6 +43,24 @@ if "ImageSource.FromStream(async cancellationToken =>" not in icon_source:
 if "Task.Run(() => GetPng(name, tint), cancellationToken)" not in icon_source:
     problems.append("PksmIcons.Source: synchronous package read/tint/decode can run on the UI thread")
 
+# Clock formatting must not execute on the first Skia paint/cache miss.
+device_time = (APP / "Services" / "DeviceTime.cs").read_text(encoding="utf-8")
+clock_start = device_time.find("public static string ClockText")
+clock_end = device_time.find("/// <summary>A localized month/day label", clock_start)
+clock_property = device_time[clock_start:clock_end] if clock_start >= 0 and clock_end > clock_start else ""
+if "RequestClockRefresh();" not in clock_property or "ReadClockText()" in clock_property:
+    problems.append("DeviceTime.ClockText: native date formatting remains synchronous in a render caller")
+if "private static void RequestClockRefresh()" not in device_time or "_ = Task.Run(() =>" not in device_time:
+    problems.append("DeviceTime.ClockText: cold formatter is not started on a worker")
+if "var formatted = ReadClockText();" not in device_time or "ArtInvalidator.InvalidateAll();" not in device_time:
+    problems.append("DeviceTime.ClockText: worker completion does not refresh cached text and canvases")
+
+backdrop_month_start = ds_kit.find("internal static int BackdropMonth()")
+backdrop_month_end = ds_kit.find("public static SKCanvasView GridBackground", backdrop_month_start)
+backdrop_month = ds_kit[backdrop_month_start:backdrop_month_end] if backdrop_month_start >= 0 and backdrop_month_end > backdrop_month_start else ""
+if "!OperatingSystem.IsAndroidVersionAtLeast(23)" not in backdrop_month or "return DeviceTime.LocalMonth;" not in backdrop_month:
+    problems.append("DsChrome.BackdropMonth: API 21–22 still queries an unused native calendar during first paint")
+
 # The Home header's battery icon must not make a synchronous Android binder call while painting.
 ds_kit = (APP / "Views" / "DsKit.cs").read_text(encoding="utf-8")
 paint_now_start = ds_kit.find("internal static void PaintNow(SKCanvas c)")
