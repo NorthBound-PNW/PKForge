@@ -143,6 +143,12 @@ if "private void EnsureLoaded()" not in identity_store or "_loadTask.GetAwaiter(
 if "foreach (var id in changed) Changed?.Invoke(id);" not in identity_store:
     problems.append("JsonSaveIdentityStore: loaded identities do not notify a shelf that already scanned")
 
+# Archive restore is an explicit import operation. Its cache-only identity reads must wait
+# for the persisted local identity set so archive data cannot replace local customizations.
+data_archive = (ROOT / "src" / "PKForge.Infrastructure" / "DataArchive.cs").read_text(encoding="utf-8")
+if "jsonIdentities.WhenLoaded.GetAwaiter().GetResult();" not in data_archive:
+    problems.append("DataArchive.Restore: existing local save identities are not loaded before archive merge")
+
 # Startup ordering is part of this device-specific compatibility contract. A dispatcher
 # yield is not a rendered frame: the Android gate must observe a real decor-view draw,
 # then post the queued work after the traversal returns.
