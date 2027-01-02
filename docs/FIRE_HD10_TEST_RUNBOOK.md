@@ -99,3 +99,8 @@ AppLog.Install must synchronously attach the .NET, task and Android uncaught-exc
 ### AppLog guard must distinguish executable code from comments
 
 The Install check must match a real line-anchored Task.Run statement, not a substring anywhere in the method: a marker embedded in a // comment is not proof the startup file write was moved. It also rejects literal backslash-n text in the method, which previously swallowed the intended statement into a line comment.
+
+
+### RewardGate startup and async theme restoration
+
+RewardGate.Earned must be a cache-only query. A miss may start a worker but may not call AchievementStore.Read on the caller thread. The load must be generation-fenced against store changes and raise Changed after publishing. ColorThemeSetting applies the default immediately for a saved reward theme, then restores it on the UI thread after the snapshot is ready. ThemePicker and ThemeSheet must repaint on Changed and unsubscribe on close.

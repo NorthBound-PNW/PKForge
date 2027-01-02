@@ -76,6 +76,33 @@ if "Interlocked.CompareExchange(ref _readQueued, 1, 0)" not in ds_kit or "Interl
 if "ArtInvalidator.InvalidateAll();" not in ds_kit:
     problems.append("BatteryGauge: updated cached battery state does not repaint active surfaces")
 
+# Reward checks can be reached by App's constructor while it applies a saved theme.
+# A cache miss may schedule a worker read, but must never read AchievementStore on the caller.
+reward_gate = (APP / "Services" / "RewardGate.cs").read_text(encoding="utf-8")
+earned_start = reward_gate.find("private static IReadOnlySet<string> Earned()")
+earned_end = reward_gate.find("private static void EnsureLoadedLocked()", earned_start)
+earned_method = reward_gate[earned_start:earned_end] if earned_start >= 0 and earned_end > earned_start else ""
+if "store.Read()" in earned_method or "File.ReadAll" in earned_method:
+    problems.append("RewardGate.Earned: achievement disk read remains synchronous on a theme/UI caller")
+for marker in ("public static void Warm()", "_loadTask = Task.Run(() =>",
+               "store.Read().Unlocks.Keys.ToHashSet(StringComparer.Ordinal)",
+               "if (generation != _generation) return;", "Changed?.Invoke();"):
+    if marker not in reward_gate:
+        problems.append(f"RewardGate: asynchronous snapshot/generation contract missing: {marker}")
+
+color_theme_setting = (APP / "Services" / "ColorThemeSetting.cs").read_text(encoding="utf-8")
+for marker in ("ColorTheme.Apply(ColorThemes.Default);", "RewardGate.Changed += ApplyAfterRewardLoad",
+               "RewardGate.Warm();", "MainThread.BeginInvokeOnMainThread"):
+    if marker not in color_theme_setting:
+        problems.append(f"ColorThemeSetting: saved reward theme is not restored asynchronously: {marker}")
+
+theme_picker = (APP / "Views" / "ThemePicker.cs").read_text(encoding="utf-8")
+if "RewardGate.Changed += OnRewardGateChanged;" not in theme_picker or "RewardGate.Changed -= OnRewardGateChanged;" not in theme_picker:
+    problems.append("ThemePicker: lock-state cache changes do not repaint/unsubscribe")
+theme_sheet = (APP / "Views" / "ThemeSheet.Touch.cs").read_text(encoding="utf-8")
+if "RewardGate.Changed += OnRewardGateChanged;" not in theme_sheet or "RewardGate.Changed -= OnRewardGateChanged;" not in theme_sheet:
+    problems.append("ThemeSheet: lock-state cache changes do not repaint/unsubscribe")
+
 # Installing crash hooks stays synchronous, but the initial private-log append is not
 # allowed to block MauiProgram/CreateMauiApp.
 app_log = (APP / "Services" / "AppLog.cs").read_text(encoding="utf-8")

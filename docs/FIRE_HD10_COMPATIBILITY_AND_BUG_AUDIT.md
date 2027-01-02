@@ -126,3 +126,10 @@ MauiProgram.CreateMauiApp calls AppLog.Install as its first action. Installing t
 ### Correction to the AppLog first-start change
 
 The first edit that moved the initial log append contained literal backslash-n characters inside a C# line comment, which commented out the following Task.Run statement as well. The previous source guard searched for a substring and therefore could accept the text inside the comment. The source now uses actual physical newlines and contains an executable Task.Run statement. The guard uses a line-anchored regex so only a real statement can satisfy it, and rejects the malformed literal sequence. This correction is unvalidated by CI until the exact new head is run.
+
+
+### Achievement reward theme lookup is now non-blocking during App construction
+
+App's constructor applies the saved color theme before creating Home. If that preference named one of the achievement rewards, ColorThemeSetting previously called RewardGate.IsUnlocked synchronously. RewardGate then called AchievementStore.Read, which can read and deserialize achievements.json while the startup thread is still building the application. It was conditional on the user having selected a reward theme, which explains why it would not affect every launch.
+
+RewardGate now maintains an asynchronous earned-id snapshot. Cache misses start a worker and immediately return an empty (conservatively locked) snapshot. A generation fences completion against concurrent AchievementStore changes. ColorThemeSetting applies the free default immediately for a saved reward theme and re-applies the stored theme on the UI thread once the snapshot says it is earned. The theme picker and touch theme sheet repaint when the snapshot arrives and detach their event handlers on close. Free themes are still applied immediately. The initial reward theme can therefore appear after the first screen is already visible; startup no longer waits for the achievement file.

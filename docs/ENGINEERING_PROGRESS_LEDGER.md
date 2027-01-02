@@ -148,3 +148,12 @@ undefined
 - Replaced the malformed single physical line with three real C# source lines. Crash-hook installation remains synchronous; the initial Info append now actually runs on a worker.
 - Tightened the source guard to require the Task.Run statement at the start of a real physical source line and reject a literal escaped-newline sequence in the Install block. A commented copy of the marker can no longer pass.
 - This was a defect in the latest source edit, not the cause of the historical Fire HD 10 splash freeze; the affected current-head code had not yet been built or installed.
+
+
+## 2027-01-02 follow-up: remove conditional achievement-book I/O from app construction
+
+- App's constructor calls ColorThemeSetting.ApplyStored before Home is built. A saved reward theme made RewardGate.Earned call AchievementStore.Read synchronously, which checks/reads/deserializes achievements.json on the startup thread.
+- RewardGate now exposes Warm and keeps an asynchronous, generation-fenced earned-id snapshot. Cache misses return an empty snapshot while a Task.Run reads the store. Store changes invalidate the generation and schedule a replacement worker; stale results cannot overwrite the newer book.
+- ColorThemeSetting applies the default immediately for a saved reward theme, then restores the saved theme on the UI thread after RewardGate reports the real snapshot. Free themes remain immediate.
+- Both hardware and touch theme pickers subscribe to RewardGate.Changed, repaint after the snapshot arrives and unsubscribe when closed, so temporarily locked themes do not remain stale.
+- Added source-guard assertions that the Earned caller contains no store read, the load is worker-backed/generation-fenced, and views subscribe/unsubscribe.
