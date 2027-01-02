@@ -121,3 +121,8 @@ App.CreateRoot explicitly resolves ISaveIdentityStore before it creates HomePage
 ### Startup diagnostic logging no longer opens the private log file inline
 
 MauiProgram.CreateMauiApp calls AppLog.Install as its first action. Installing the unhandled-exception hooks is intentionally synchronous and remains so. The method's final startup Info line previously called the normal AppLog writer immediately, which creates the log directory and appends to pkforge.log before MAUI construction. Only that optional startup append now runs on Task.Run; crash handlers remain installed before it is queued. Normal log writes and crash-report writes retain their existing synchronous behavior.
+
+
+### Correction to the AppLog first-start change
+
+The first edit that moved the initial log append contained literal backslash-n characters inside a C# line comment, which commented out the following Task.Run statement as well. The previous source guard searched for a substring and therefore could accept the text inside the comment. The source now uses actual physical newlines and contains an executable Task.Run statement. The guard uses a line-anchored regex so only a real statement can satisfy it, and rejects the malformed literal sequence. This correction is unvalidated by CI until the exact new head is run.

@@ -94,3 +94,8 @@ JsonSaveIdentityStore is resolved by App.CreateRoot before Home. Its constructor
 ### Crash-hook installation vs startup file logging
 
 AppLog.Install must synchronously attach the .NET, task and Android uncaught-exception handlers. Its initial "Started" line must run via Task.Run so the first private-log directory/file append does not block CreateMauiApp. The source guard checks both the background startup append and absence of the synchronous call.
+
+
+### AppLog guard must distinguish executable code from comments
+
+The Install check must match a real line-anchored Task.Run statement, not a substring anywhere in the method: a marker embedded in a // comment is not proof the startup file write was moved. It also rejects literal backslash-n text in the method, which previously swallowed the intended statement into a line comment.

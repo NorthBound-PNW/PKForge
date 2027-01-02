@@ -140,3 +140,11 @@ undefined
 - AppLog.Install must attach process/Android crash handlers immediately, but its final Info("app", "Started …") previously performed Directory.CreateDirectory/File.AppendAllText synchronously before MauiApp.CreateBuilder.
 - Kept handler installation synchronous and moved only that optional startup log append to Task.Run. App.Trace startup boundaries still go straight to Android logcat; normal AppLog writes remain unchanged.
 - Added a source guard so the startup file append cannot silently return to the splash-screen critical path.
+
+
+## 2027-01-02 correction: restore the executable AppLog startup queue
+
+- The previous AppLog source edit accidentally wrote literal backslash-n sequences into a single-line // comment. That caused the intended Task.Run startup log statement to be commented out.
+- Replaced the malformed single physical line with three real C# source lines. Crash-hook installation remains synchronous; the initial Info append now actually runs on a worker.
+- Tightened the source guard to require the Task.Run statement at the start of a real physical source line and reject a literal escaped-newline sequence in the Install block. A commented copy of the marker can no longer pass.
+- This was a defect in the latest source edit, not the cause of the historical Fire HD 10 splash freeze; the affected current-head code had not yet been built or installed.
