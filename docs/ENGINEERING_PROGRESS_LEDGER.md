@@ -163,3 +163,10 @@ undefined
 
 - Added RewardGate.IsReady and made ColorThemeSetting.ApplyStored check it immediately after Warm. The Changed event handles a load that completes later; IsReady handles a snapshot that was published before ApplyStored subscribed.
 - Added a source-guard assertion for this already-loaded path.
+
+
+## 2027-01-02 follow-up: retry reward snapshot after Home's first draw
+
+- App constructor requests RewardGate.Warm for a persisted reward theme. If the MAUI service provider is not ready at that exact point, the store cannot yet be resolved and no worker can start.
+- Home now retries RewardGate.Warm behind the real first-draw gate. The call only resolves the lightweight singleton and schedules the store read on a worker; it never waits for the achievement file.
+- The source guard now requires the first-draw retry.

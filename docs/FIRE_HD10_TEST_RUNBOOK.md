@@ -107,3 +107,6 @@ RewardGate.Earned must be a cache-only query. A miss may start a worker but may 
 
 
 ColorThemeSetting must check RewardGate.IsReady after Warm as well as subscribe to Changed: a completed snapshot must restore a saved reward theme even if the load preceded ApplyStored.
+
+
+Home must retry RewardGate.Warm behind the real first-draw queue. This covers startup ordering in which the MAUI service provider is not available during App construction; the retry must schedule the achievement read on a worker and must not synchronously read the file.

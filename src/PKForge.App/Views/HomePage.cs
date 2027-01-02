@@ -443,6 +443,9 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
             App.Trace("HomePage WakeTouch enter");
             WakeTouch();
             App.Trace("HomePage WakeTouch done");
+            // RewardGate may have been requested before the MAUI service provider was ready.
+            // Retry after the real first draw; the achievement JSON itself is read on a worker.
+            QueueAfterFirstFrame("reward theme snapshot", RewardGate.Warm);
             App.Trace("HomePage home background services queued");
             QueueAfterFirstFrame("home background services", StartHomeBackgroundServices);
         }

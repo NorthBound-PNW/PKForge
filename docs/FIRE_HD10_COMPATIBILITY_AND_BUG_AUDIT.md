@@ -136,3 +136,6 @@ RewardGate now maintains an asynchronous earned-id snapshot. Cache misses start 
 
 
 A call-order edge case is also covered: ColorThemeSetting subscribes before Warm, then checks RewardGate.IsReady. A newly-started load is handled by Changed; a snapshot already published before ApplyStored is handled by the readiness check, so the temporary default cannot persist just because the call order differs.
+
+
+The reward snapshot is also retried from Home's real first-draw queue. This covers the case where the MAUI service provider was not yet available during App construction: the first call returns without a store, and the deferred call resolves the singleton and starts the worker after Home has rendered.

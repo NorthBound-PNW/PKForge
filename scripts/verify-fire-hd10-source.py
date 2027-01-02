@@ -150,6 +150,7 @@ required_startup = (
     "observer.AddOnDrawListener(listener)",
     "view.Post(() =>",
     "RunAfterFirstFrameAsync(name, action, generation)",
+    'QueueAfterFirstFrame("reward theme snapshot", RewardGate.Warm)',
     'QueueAfterFirstFrame("secondary display"',
     'HomePage secondary display service lookup enter',
 )
