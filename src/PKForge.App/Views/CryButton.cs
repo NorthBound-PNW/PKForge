@@ -17,7 +17,6 @@ internal static class CryButton
     /// <summary>The chip's label size in the summary's design pixels (the level chip's).</summary>
     public const float TextSize = 28;
 
-    private static readonly Dictionary<string, SKImage?> Icons = new();
     private static readonly Dictionary<float, SKFont> Fonts = new();
 
     private static CryService? Service => IPlatformApplication.Current?.Services.GetService<CryService>();
@@ -27,19 +26,8 @@ internal static class CryButton
         Service?.HasCry(species, form, generation, gigantamax, egg) == true;
 
     /// <summary>The white cry icon, tinted when painted.</summary>
-    public static SKImage? Icon(bool playing)
-    {
-        var name = playing ? "cry_waves" : "cry";
-        if (Icons.TryGetValue(name, out var image)) return image;
-        try
-        {
-            using var bitmap = AppBitmapDecoder.Decode(PksmIcons.GetPng(name, PksmIcons.White));
-            image = bitmap is null ? null : SKImage.FromBitmap(bitmap);
-        }
-        catch (Exception error) when (error is IOException or FileNotFoundException or ArgumentException) { image = null; }
-        Icons[name] = image;
-        return image;
-    }
+    public static SKImage? Icon(bool playing) =>
+        PksmIconImageCache.Get(playing ? "cry_waves" : "cry", PksmIcons.White, "cry-button");
 
     /// <summary>The label's pixel font at a size (cached; UI thread).</summary>
     public static SKFont Font(float size)

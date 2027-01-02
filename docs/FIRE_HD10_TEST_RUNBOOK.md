@@ -23,3 +23,7 @@ undefined
 - Load more than 64 distinct game icons, then trigger Android memory trim while another game icon is decoding. Verify the cache remains bounded and no pre-trim image is restored.
 - Simulate a non-OOM exception from one trim keeper and verify later keepers still run.
 - Replace/grow an image file during decoding in a controlled test and verify the streaming reader never buffers more than the encoded-byte cap.
+
+
+- Open a large menu and verify cry, semantic, symbol and native emulator icons do not block first paint; they should appear after worker loading.
+- Continue to exercise large PickerMenus with uncached row-file icons; confirm the new worker file loader is used and callbacks can rebuild a cached row.

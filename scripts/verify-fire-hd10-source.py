@@ -309,7 +309,23 @@ decoder = (APP / "AppBitmapDecoder.cs").read_text(encoding="utf-8")
 if "using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);" not in decoder or "return Decode(stream, maxPixels);" not in decoder:
     problems.append("AppBitmapDecoder.Decode(path): path input bypasses the bounded streaming reader")
 
+
+asset_cache = (APP / "Services" / "AppAssetImageCache.cs").read_text(encoding="utf-8")
+for marker in ("Dictionary<string, List<Action>> Waiters", "public static SKImage? GetFile(",
+               "public static SKImage? GetGenerated(", "MainThread.BeginInvokeOnMainThread"):
+    if marker not in asset_cache:
+        problems.append(f"AppAssetImageCache.cs: missing worker/waiter cache contract: {marker}")
+pksm_cache = (APP / "Services" / "PksmIconImageCache.cs").read_text(encoding="utf-8")
+if "AppAssetImageCache.GetGenerated(" not in pksm_cache or "PksmIcons.GetPng(name, tint)" not in pksm_cache:
+    problems.append("PksmIconImageCache.cs: PKSM bytes are not decoded through the worker cache")
+for relative in ("Views/PadMenu.cs", "Views/CryButton.cs", "Views/SymbolArt.cs", "Views/LeanSheet.cs"):
+    source = (APP / relative).read_text(encoding="utf-8")
+    if "PksmIcons.GetPng(" in source:
+        problems.append(f"{APP / relative}: synchronous PksmIcons.GetPng call remains in UI path")
+if "AppAssetImageCache.GetFile(" not in (APP / "Views" / "PickerMenu.cs").read_text(encoding="utf-8"):
+    problems.append("PickerMenu.cs: row image files are decoded synchronously")
+
 if problems:
     print("\n".join(problems))
     sys.exit(1)
-print("Fire HD 10 source guard passed: decoder, startup/lifecycle, picker ownership, async assets, native cache ownership, ARMv7 and API 22.")
+print("Fire HD 10 source guard passed: decoder, startup/lifecycle, picker ownership, worker-loaded icons, bounded caches, ARMv7 and API 22.")

@@ -43,3 +43,9 @@ undefined
 - ArtMemory now isolates and logs individual non-OOM cache-release failures, then continues through every keeper.
 - AppBitmapDecoder.Decode(path) uses a bounded FileStream and the existing 32 MiB streaming cap rather than File.ReadAllBytes after a separate FileInfo length check.
 - Updated the BankChip source-guard assertion to match the actual unnamed tuple field (Item1) used by the compiler-verified disposal fix.
+
+
+## 2027-01-02 follow-up: PKSM and picker icon paint paths
+
+- Extended AppAssetImageCache with per-key completion callbacks, a worker file-path loader and a worker-generated bitmap loader. Completion callbacks are marshalled to the UI thread; pre-trim workers remain generation-fenced.
+- Added PksmIconImageCache and migrated CryButton, SymbolArt and LeanSheet native-colour icon decoding off the Skia paint path. PadMenu and PickerMenu will use the same callback surface in the follow-on row-model change.
