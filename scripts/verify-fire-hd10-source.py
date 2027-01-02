@@ -373,6 +373,16 @@ if "ArtMemory.OnTrim(this, () =>" not in picker_menu or "_lines.Clear();" not in
     problems.append("PickerMenu.cs: cached row SKImages are not released on trim")
 
 
+# ChipArt is used by the Home status/header first paint and many Skia pages.
+# It must delegate PKSM icon loads to the same worker-backed, trim-safe image cache.
+chip_kit = (APP / "Views" / "ChipKit.cs").read_text(encoding="utf-8")
+if 'PksmIconImageCache.Get(name, PksmIcons.White, "chip-art")' not in chip_kit:
+    problems.append("ChipArt.IconImage: first-paint PKSM art is not worker-loaded")
+if "PksmIcons.GetPng(" in chip_kit or "AppBitmapDecoder.Decode(" in chip_kit:
+    problems.append("ChipArt.cs: synchronous PKSM package image loading/decoding remains in paint code")
+if "ConcurrentDictionary<string, SKImage?> Icons" in chip_kit:
+    problems.append("ChipArt: unbounded static SKImage icon cache bypasses trim-aware cache")
+
 # Home-stage game covers are a shared UI cache: bounded, synchronized and generation fenced.
 home_stage = (ROOT / "src" / "PKForge.App" / "Services" / "HomeStageCoverCache.cs").read_text(encoding="utf-8")
 for marker in ("ArtMemory.OnTrim(Covers, Trim)", "private const int Capacity = 48",

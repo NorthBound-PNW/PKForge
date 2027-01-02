@@ -77,3 +77,10 @@ undefined
 - Made GameIcons.OfAsync resolve custom/bundled art paths on a worker. GameArt performs file checks and can begin a packaged-file open before its first asynchronous suspension; those operations must not start from a paint callback.
 - Made HomeStageCoverCache start the supplied loader on a worker, rather than trusting that an arbitrary async delegate yields before doing work.
 - Added source-guard assertions for all three worker-entry contracts. These are source-level regression checks; current-head CI and Fire HD 10 physical acceptance remain outstanding.
+
+
+## 2027-01-02 follow-up: remove synchronous PKSM image decoding from ChipArt
+
+- ChipArt.IconImage was still opening/tinting a PKSM PNG and decoding an SKBitmap synchronously from Skia paint callbacks. Home's first StageTop paint calls it for the achievements icon, so this was on the critical first-visible-frame path.
+- Replaced the unbounded static ChipArt icon dictionary and synchronous decoder with PksmIconImageCache, which uses AppAssetImageCache's bounded, trim-aware worker loader and global weak canvas invalidation. The first frame draws without the optional icon; the icon appears after its worker load completes.
+- Added source-guard checks preventing direct PKSM byte loading, bitmap decoding or a new unbounded icon dictionary in ChipKit.

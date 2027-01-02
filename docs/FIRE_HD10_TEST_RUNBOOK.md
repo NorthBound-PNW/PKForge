@@ -54,3 +54,8 @@ A diagnostic APK is **not eligible for installation** merely because it compiles
 7. **Explicit confidence decision:** record which evidence materially raises the chance of a usable first Home screen, what remains unverified on physical hardware, and why another build is worth risking a test cycle.
 
 If any gate is incomplete, keep auditing source and tests. Do not ask the user to install simply to discover whether an unexamined code path works. Physical acceptance still begins with a cold launch and a responsive Home screen, then proceeds to setup, offline operation, SAF access, memory pressure, backup/restore and disposable-save edit/write/reopen checks.
+
+
+### First visible Home paint: ChipArt icon is optional and asynchronous
+
+The Home status/header painter requests the achievements icon through ChipArt.IconImage. This call now returns a cache hit or an immediate null while a bounded worker-backed cache opens/tints/decodes the PNG. The first Home frame therefore does not wait for that optional image. The weak canvas registry repaints after completion; ArtMemory can trim the bounded cache.

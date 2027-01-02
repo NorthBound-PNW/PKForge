@@ -75,3 +75,10 @@ A method marked async is not automatically non-blocking at its call site: its bo
 The same boundary existed in GameIcons.OfAsync: GameArt path resolution does synchronous file checks and can begin opening a packaged asset before its first await. Both overloads now start path resolution on a worker. HomeStageCoverCache also now starts its supplied loader on a worker, making its contract safe even if a future loader performs synchronous setup before yielding.
 
 The source guard now checks these three contracts. This reduces a concrete class of avoidable UI stalls; it does not establish that all app image decode paths or the tablet's full startup are now validated.
+
+
+### Home first-paint PKSM icon loading
+
+ChipArt.IconImage previously synchronously called PksmIcons.GetPng and AppBitmapDecoder.Decode inside a Skia painter. HomePage.StageTop requests the achievements icon from this method, putting packaged-asset access and PNG decoding on the first visible Home render path. The method now delegates to PksmIconImageCache, so a cache miss returns immediately, performs file I/O/decoding on a worker and invalidates weakly registered canvases after completion. The prior unbounded static dictionary has been removed in favor of AppAssetImageCache's bounded, trim-aware cache.
+
+This removes a concrete synchronous image-loading path from first paint. It does not prove the complete first frame or startup path works on the physical Fire HD 10.
