@@ -1311,7 +1311,7 @@ internal static class ChipItems
                     accepted = true;
                 }
             }
-            if (!accepted) made?.Image.Dispose();
+            if (!accepted) made?.Item1.Dispose();
             else if (made is not null && told is { Count: > 0 })
                 MainThread.BeginInvokeOnMainThread(() => { foreach (var each in told) each(); });
         });
