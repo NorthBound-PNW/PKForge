@@ -6,6 +6,9 @@ using PKForge.Domain;
 using PKForge.Engine;
 using PKForge.Infrastructure;
 using SkiaSharp.Views.Maui.Controls.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Maui.Hosting;
 
 namespace PKForge.App;
 
@@ -161,9 +164,120 @@ public static class MauiProgram
         builder.Services.AddTransient<HomePage>();
         builder.Services.AddTransient<SecondScreenBoxPage>();
         builder.Services.AddTransient<BankPage>();
+#if DIAGNOSTIC
+        InstallStartupDiagnostics(builder);
+#endif
         App.Trace("builder.Build()");
         var app = builder.Build();
+        App.Trace("MauiAppBuilder.Build returned");
         Services.PerfTrace.Log("start.maui-build", buildWatch);
         return app;
     }
+
+#if DIAGNOSTIC
+    // MauiAppBuilder.Build() has several synchronous phases. On an old Android device, the
+    // single marker before Build() is not enough to distinguish DI construction from a
+    // registered IMauiInitializeService that blocks before App() is constructed.
+    private static void InstallStartupDiagnostics(MauiAppBuilder builder)
+    {
+        var initializers = builder.Services
+            .Where(descriptor => descriptor.ServiceType == typeof(IMauiInitializeService))
+            .ToArray();
+
+        App.Trace($"startup initializer count={initializers.Length}");
+        for (var i = 0; i < initializers.Length; i++)
+        {
+            var descriptor = initializers[i];
+            var name = descriptor.ImplementationType?.FullName
+                ?? descriptor.ImplementationInstance?.GetType().FullName
+                ?? (descriptor.ImplementationFactory is null ? "<unknown>" : "<factory>");
+            App.Trace($"startup initializer[{i}] {name} lifetime={descriptor.Lifetime}");
+        }
+
+        // Wrap, rather than remove, the original initialization hooks. The wrapper logs both
+        // DI construction and Initialize(), preserving their registered order and lifetime.
+        builder.Services.RemoveAll<IMauiInitializeService>();
+        for (var i = 0; i < initializers.Length; i++)
+        {
+            var descriptor = initializers[i];
+            var index = i;
+            var name = descriptor.ImplementationType?.FullName
+                ?? descriptor.ImplementationInstance?.GetType().FullName
+                ?? (descriptor.ImplementationFactory is null ? "<unknown>" : "<factory>");
+
+            builder.Services.Add(ServiceDescriptor.Describe(
+                typeof(IMauiInitializeService),
+                services => CreateTracedInitializer(services, descriptor, index, name),
+                descriptor.Lifetime));
+        }
+
+        // Delegate to the exact default Microsoft DI provider, with markers around its build.
+        builder.ConfigureContainer(new TracingServiceProviderFactory());
+    }
+
+    private static IMauiInitializeService CreateTracedInitializer(
+        IServiceProvider services,
+        ServiceDescriptor descriptor,
+        int index,
+        string name)
+    {
+        App.Trace($"startup initializer[{index}] resolve enter: {name}");
+        IMauiInitializeService inner;
+        if (descriptor.ImplementationInstance is IMauiInitializeService instance)
+            inner = instance;
+        else if (descriptor.ImplementationFactory is { } factory)
+            inner = (IMauiInitializeService)factory(services);
+        else if (descriptor.ImplementationType is { } implementationType)
+            inner = (IMauiInitializeService)ActivatorUtilities.CreateInstance(services, implementationType);
+        else
+            throw new InvalidOperationException($"Cannot trace initializer descriptor {name}.");
+
+        App.Trace($"startup initializer[{index}] resolve done: {name}");
+        return new TracedMauiInitializeService(inner, index, name);
+    }
+
+    private sealed class TracedMauiInitializeService(
+        IMauiInitializeService inner,
+        int index,
+        string name) : IMauiInitializeService
+    {
+        public void Initialize(IServiceProvider services)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            App.Trace($"startup initializer[{index}] Initialize enter: {name}");
+            try
+            {
+                inner.Initialize(services);
+                App.Trace($"startup initializer[{index}] Initialize done: {name} ({watch.Elapsed.TotalMilliseconds:0.0}ms)");
+            }
+            catch (Exception error)
+            {
+                App.Trace($"startup initializer[{index}] Initialize FAILED: {name}: {error}");
+                throw;
+            }
+        }
+    }
+
+    private sealed class TracingServiceProviderFactory : IServiceProviderFactory<IServiceCollection>
+    {
+        private readonly DefaultServiceProviderFactory _inner = new();
+
+        public IServiceCollection CreateBuilder(IServiceCollection services)
+        {
+            App.Trace($"startup DI CreateBuilder enter registrations={services.Count}");
+            var builder = _inner.CreateBuilder(services);
+            App.Trace("startup DI CreateBuilder done");
+            return builder;
+        }
+
+        public IServiceProvider CreateServiceProvider(IServiceCollection containerBuilder)
+        {
+            App.Trace("startup DI CreateServiceProvider enter");
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var provider = _inner.CreateServiceProvider(containerBuilder);
+            App.Trace($"startup DI CreateServiceProvider done ({watch.Elapsed.TotalMilliseconds:0.0}ms)");
+            return provider;
+        }
+    }
+#endif
 }
