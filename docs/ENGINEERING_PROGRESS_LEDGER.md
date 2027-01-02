@@ -297,3 +297,11 @@ undefined
 - MAUI 9.0.120 packages declare compatibility with .NET 10 target frameworks and a minimum Microsoft.Extensions dependency of 9.0.9. This is intended to roll back MAUI and its Extensions dependency line without rolling back the .NET 10 Android runtime/toolchain. Verify the actual resolved package graph after restore; do not assume the package downgrade took effect solely from the direct PackageReference.
 - This is a controlled compatibility experiment, not a claimed fix. No workflow has yet validated this exact source head, no APK has been produced or installed, and no physical startup attempt has been consumed. The current Run #131 diagnostic remains installed.
 - Next gate: dispatch current-head CI on `work/fire-hd10-offline-retrofit`; verify resolved MAUI and Microsoft.Extensions package versions, all tests, source guard, Android compilation with warnings-as-errors, and APK verifier/artifact metadata. Only after the full graph and output artifact are inspected should a device-install confidence decision be made.
+
+
+## 2027-01-02 — make the MAUI framework isolation reproducible
+
+- Corrected the isolation setup to pin `<MauiVersion>9.0.120</MauiVersion>`, with the direct `Microsoft.Maui.Controls` reference using `$(MauiVersion)`. Microsoft's MAUI documentation explicitly describes overriding `MauiVersion` independently of the installed SDK/workload; the build still uses .NET SDK / Android workload 10.0.403 and target `net10.0-android`.
+- Added `scripts/verify_maui_package_line.py`, which reads NuGet's `obj/project.assets.json`, requires the MAUI Controls / Core / Essentials / Graphics / Resizetizer package family at exactly 9.0.120, and rejects any resolved `Microsoft.Extensions.*` package outside major version 9.
+- Added five unit tests for a valid graph, mixed MAUI version, mixed Extensions major version, missing required MAUI package and malformed assets input. The workflow now runs the unit tests and restore-graph verifier immediately after restore, before tests or Android compilation.
+- These are guards around the experiment, not results. The branch's latest restore has not yet run in Actions; exact resolution, compilation, APK packaging, and physical tablet startup remain unverified.
