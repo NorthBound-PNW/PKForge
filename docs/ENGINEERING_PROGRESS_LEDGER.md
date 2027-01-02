@@ -198,3 +198,10 @@ undefined
 - The existing DataArchiveTests.ImportMergesAndNeverOverwritesWhatIsHere regression verifies that an identity already on the device remains the winner during import.
 - Run #127 (53247986241, commit 7d785520e264cc07b14b2a9049480a5baf55624a) failed in Domain tests before Engine tests, source verification or Android compilation: 2,694 passed and two tests failed on the premature cache reads. Its result does not validate the subsequent corrections.
 - The branch now includes the test-contract corrections, the archive-restore wait for persisted identities, and a source-guard assertion that prevents that wait from being removed. The latest branch state including this ledger update has not been validated by CI; a new run against the branch tip is required. No APK has been produced or approved for installation.
+
+## 2027-01-02 CI follow-up: source-verifier syntax repair
+
+- Manual run #128 ([53251193210](https://github.com/NorthBound-PNW/PKForge/actions/runs/53251193210)) validated commit 3b22c8399e4ed2e985b9e3ee7a4e5ff292379d78: restore succeeded; Domain tests passed 2,696/2,696 and Engine tests passed 3,112/3,112.
+- The next step failed before Android compilation because scripts/verify-fire-hd10-source.py contained a malformed leftover fragment (a detached AppLog assertion and unmatched closing parenthesis) after an early result block. This was a verifier syntax error, not an application or test failure.
+- Removed the seven malformed/duplicate lines and the premature result block. The sole final problems check and success message remain at the end, after all guard assertions.
+- Fix committed as 29c4b77244d3a55fb511e98497979b17963937a3. The exact new head has not yet run through CI; source-guard syntax and assertions, Android compilation, APK verification and artifact production remain pending. No APK has been approved for installation.
