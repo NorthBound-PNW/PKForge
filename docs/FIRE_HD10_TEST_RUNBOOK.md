@@ -89,3 +89,8 @@ DeviceTime.ClockText must return its cached value without calling ReadClockText 
 ### Save identity store startup contract
 
 JsonSaveIdentityStore is resolved by App.CreateRoot before Home. Its constructor must start the JSON read on Task.Run and return without File.ReadAllText/JSON parsing. Get must remain cache-only; the completed load notifies each imported document so an already-visible shelf can re-resolve. Set must wait for WhenLoaded before an atomic replacement to preserve identities not yet loaded. The source guard enforces these conditions, and tests must await WhenLoaded before asserting disk contents.
+
+
+### Crash-hook installation vs startup file logging
+
+AppLog.Install must synchronously attach the .NET, task and Android uncaught-exception handlers. Its initial "Started" line must run via Task.Run so the first private-log directory/file append does not block CreateMauiApp. The source guard checks both the background startup append and absence of the synchronous call.

@@ -116,3 +116,8 @@ HomePage.StageGround also selected seasonal art by reading DeviceTime.LocalMonth
 ### Save identity store is no longer a splash-screen disk read
 
 App.CreateRoot explicitly resolves ISaveIdentityStore before it creates HomePage. Its constructor used to synchronously check and read save-identities.json and deserialize every saved customization. That optional metadata file is now loaded by a Task.Run worker after construction returns. Get is cache-only/non-blocking; if the first scan resolves before the file is ready, the store sends Changed for each imported document and SavePickerViewModel re-resolves the visible entry. Set waits for the worker load before its existing atomic persistence, so a quick first edit cannot rewrite the file without the user's other stored identities. The load-completion task is exposed for deterministic tests and callers.
+
+
+### Startup diagnostic logging no longer opens the private log file inline
+
+MauiProgram.CreateMauiApp calls AppLog.Install as its first action. Installing the unhandled-exception hooks is intentionally synchronous and remains so. The method's final startup Info line previously called the normal AppLog writer immediately, which creates the log directory and appends to pkforge.log before MAUI construction. Only that optional startup append now runs on Task.Run; crash handlers remain installed before it is queued. Normal log writes and crash-report writes retain their existing synchronous behavior.

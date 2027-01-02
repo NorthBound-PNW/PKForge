@@ -61,7 +61,7 @@ public static class AppLog
         var previous = Java.Lang.Thread.DefaultUncaughtExceptionHandler;
         Java.Lang.Thread.DefaultUncaughtExceptionHandler = new JavaCrashHandler(previous);
 #endif
-        Info("app", $"Started · {DeviceSummary()}");
+        // Handler installation must be immediate, but opening/appending the private log file\n        // is optional startup work and must not hold MAUI construction.\n        _ = Task.Run(() => Info("app", $"Started · {DeviceSummary()}"));
     }
 
     /// <summary>Crash reports from earlier runs that the player has not been told about yet.</summary>

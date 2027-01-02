@@ -76,6 +76,17 @@ if "Interlocked.CompareExchange(ref _readQueued, 1, 0)" not in ds_kit or "Interl
 if "ArtInvalidator.InvalidateAll();" not in ds_kit:
     problems.append("BatteryGauge: updated cached battery state does not repaint active surfaces")
 
+# Installing crash hooks stays synchronous, but the initial private-log append is not
+# allowed to block MauiProgram/CreateMauiApp.
+app_log = (APP / "Services" / "AppLog.cs").read_text(encoding="utf-8")
+install_start = app_log.find("public static void Install()")
+install_end = app_log.find("public static IReadOnlyList<string> UnseenCrashes()", install_start)
+install = app_log[install_start:install_end] if install_start >= 0 and install_end > install_start else ""
+if '_ = Task.Run(() => Info("app", $"Started · {DeviceSummary()}"));' not in install:
+    problems.append("AppLog.Install: startup log file append still runs synchronously before MauiApp is built")
+if 'Info("app", $"Started · {DeviceSummary()}");' in install:
+    problems.append("AppLog.Install: synchronous startup file write remains")
+
 # JsonSaveIdentityStore is explicitly resolved before Home is created. Its constructor
 # must not read the persistent JSON file on the UI/startup thread.
 identity_store = (ROOT / "src" / "PKForge.Infrastructure" / "JsonSaveIdentityStore.cs").read_text(encoding="utf-8")
