@@ -125,3 +125,11 @@ undefined
 - DeviceTime.ClockText previously formatted the Android clock synchronously on its first cache miss. HomePage.StageTop calls this property from its Skia paint callback; StatusClock also refreshes it during construction. The property now returns its last cached value immediately (initially --:--) and coalesces native formatting on a worker. Completion updates the clock cache and invalidates active canvases.
 - DsChrome.BackdropMonth previously forced a synchronous Java Calendar read on API 21–22 even though DsChrome.ThemeArt deliberately disables seasonal PNGs on those versions. It now bypasses the unused month lookup on API 21–22; API 23+ and other platforms retain local-season selection.
 - Added source guards for the non-blocking clock getter, worker formatting/repaint and legacy-API month bypass.
+
+
+## 2027-01-02 follow-up: move save-identity JSON loading off startup
+
+- App.CreateRoot explicitly resolves ISaveIdentityStore before constructing HomePage. JsonSaveIdentityStore previously called File.Exists + File.ReadAllText + JSON deserialization synchronously in its constructor, placing optional per-save personalization data on the splash-screen critical path.
+- The constructor now starts LoadInBackground with Task.Run and returns an empty cache immediately. Get remains a non-blocking cache-only lookup. Once the file loads, entries are merged under the gate and Changed is raised per loaded document so a shelf scan that won the race can resolve the saved identity afterward.
+- User-initiated Set waits for WhenLoaded before its atomic rewrite. This keeps an immediate rename/format choice from overwriting identities that the background read has not imported yet; persistence itself remains synchronous as before.
+- The source guard now verifies worker-only construction, a completion contract, the write-before-rewrite barrier and post-load notifications. Domain tests now await WhenLoaded and cover early writes preserving existing entries.

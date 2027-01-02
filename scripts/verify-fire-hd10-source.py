@@ -76,6 +76,23 @@ if "Interlocked.CompareExchange(ref _readQueued, 1, 0)" not in ds_kit or "Interl
 if "ArtInvalidator.InvalidateAll();" not in ds_kit:
     problems.append("BatteryGauge: updated cached battery state does not repaint active surfaces")
 
+# JsonSaveIdentityStore is explicitly resolved before Home is created. Its constructor
+# must not read the persistent JSON file on the UI/startup thread.
+identity_store = (ROOT / "src" / "PKForge.Infrastructure" / "JsonSaveIdentityStore.cs").read_text(encoding="utf-8")
+constructor_start = identity_store.find("public JsonSaveIdentityStore(string? path)")
+constructor_end = identity_store.find("public event Action<string>? Changed", constructor_start)
+constructor = identity_store[constructor_start:constructor_end] if constructor_start >= 0 and constructor_end > constructor_start else ""
+if "_loadTask = path is null ? Task.CompletedTask : Task.Run(LoadInBackground);" not in constructor:
+    problems.append("JsonSaveIdentityStore: constructor still performs disk I/O synchronously")
+if "_entries = Load(path);" in constructor:
+    problems.append("JsonSaveIdentityStore: startup constructor directly reads save-identities.json")
+if "public Task WhenLoaded => _loadTask;" not in identity_store:
+    problems.append("JsonSaveIdentityStore: background identity loading has no completion contract")
+if "private void EnsureLoaded()" not in identity_store or "_loadTask.GetAwaiter().GetResult();" not in identity_store:
+    problems.append("JsonSaveIdentityStore: durable writes do not wait for initial load before replacing the file")
+if "foreach (var id in changed) Changed?.Invoke(id);" not in identity_store:
+    problems.append("JsonSaveIdentityStore: loaded identities do not notify a shelf that already scanned")
+
 # Startup ordering is part of this device-specific compatibility contract. A dispatcher
 # yield is not a rendered frame: the Android gate must observe a real decor-view draw,
 # then post the queued work after the traversal returns.

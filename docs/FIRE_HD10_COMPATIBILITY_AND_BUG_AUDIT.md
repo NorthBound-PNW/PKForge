@@ -111,3 +111,8 @@ Home creates six destination-card Image controls through PksmIcons.Icon. Their s
 DeviceTime.ClockText previously called Android DateFormat.GetTimeFormat and Java Date formatting synchronously when its 5-second cache was cold. HomePage.StageTop accesses it from the first Skia paint, and StatusClock also calls it during construction. It now returns the last cached value immediately, coalesces formatting on Task.Run, stores the result and invalidates active surfaces on completion. The initial display may briefly show --:-- until this background operation completes; it no longer holds first paint.
 
 HomePage.StageGround also selected seasonal art by reading DeviceTime.LocalMonth through Android Calendar. On API 21–22 seasonal PNG art is intentionally unavailable, so that lookup could not change the visible fallback. DsChrome.BackdropMonth now returns a harmless placeholder month on those API levels and avoids the native calendar call altogether. API 23+ behavior remains unchanged.
+
+
+### Save identity store is no longer a splash-screen disk read
+
+App.CreateRoot explicitly resolves ISaveIdentityStore before it creates HomePage. Its constructor used to synchronously check and read save-identities.json and deserialize every saved customization. That optional metadata file is now loaded by a Task.Run worker after construction returns. Get is cache-only/non-blocking; if the first scan resolves before the file is ready, the store sends Changed for each imported document and SavePickerViewModel re-resolves the visible entry. Set waits for the worker load before its existing atomic persistence, so a quick first edit cannot rewrite the file without the user's other stored identities. The load-completion task is exposed for deterministic tests and callers.

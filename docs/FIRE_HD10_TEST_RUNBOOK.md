@@ -84,3 +84,8 @@ PksmIcons.Source must use the cancellation-aware asynchronous ImageSource.FromSt
 ### Clock/calendar first-paint contract
 
 DeviceTime.ClockText must return its cached value without calling ReadClockText on a render caller; RequestClockRefresh invokes the native formatter inside Task.Run and invalidates surfaces after updating. DsChrome.BackdropMonth must bypass DeviceTime.LocalMonth on Android API 21–22 because seasonal art is unavailable there.
+
+
+### Save identity store startup contract
+
+JsonSaveIdentityStore is resolved by App.CreateRoot before Home. Its constructor must start the JSON read on Task.Run and return without File.ReadAllText/JSON parsing. Get must remain cache-only; the completed load notifies each imported document so an already-visible shelf can re-resolve. Set must wait for WhenLoaded before an atomic replacement to preserve identities not yet loaded. The source guard enforces these conditions, and tests must await WhenLoaded before asserting disk contents.
