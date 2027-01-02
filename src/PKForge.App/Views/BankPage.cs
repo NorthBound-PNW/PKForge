@@ -183,7 +183,7 @@ public sealed partial class BankPage : ContentPage, IPadPagingHandler, IPadRight
     protected override void OnNavigatedFrom(NavigatedFromEventArgs args)
     {
         base.OnNavigatedFrom(args);
-        if (args.NavigationType is not (NavigationType.Pop or NavigationType.PopToRoot or NavigationType.Remove)) return;
+        if (!NavigatedFromCompat.IsPopOrPopToRootOrRemove(args)) return;
         _chip.Free();
         _lower?.Free();
         _board?.Free();
