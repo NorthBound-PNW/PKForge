@@ -22,6 +22,12 @@ public static class RewardGate
     /// <summary>The earned snapshot changed or its first background load completed.</summary>
     public static event Action? Changed;
 
+    /// <summary>Whether the first earned-id snapshot has been published.</summary>
+    public static bool IsReady
+    {
+        get { lock (Gate) return _earned is not null; }
+    }
+
     /// <summary>Starts loading the book without waiting for it.</summary>
     public static void Warm()
     {

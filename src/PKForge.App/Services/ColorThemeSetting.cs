@@ -47,6 +47,7 @@ public static class ColorThemeSetting
             _rewardListenerAttached = true;
         }
         RewardGate.Warm();
+        if (RewardGate.IsReady) ApplyAfterRewardLoad();
     }
 
     private static void ApplyAfterRewardLoad() => MainThread.BeginInvokeOnMainThread(() =>
