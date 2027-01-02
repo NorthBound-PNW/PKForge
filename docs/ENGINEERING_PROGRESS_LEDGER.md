@@ -277,3 +277,13 @@ undefined
 - PKForge explicitly calls `ConfigureFonts` for MPLUSRounded1c and NDS12. MAUI's framework implementation therefore contributes a FontInitializer. The application also uses default MAUI dispatching and Essentials registration. A compatibility initializer may be present if the compatibility assembly registers it; the exact runtime list remains what the diagnostic probe was designed to print.
 - These are candidate stages, not a proven fault. The Fire HD 10 capture identifies the outer Build boundary but provides no managed call site. No initializer has been disabled or bypassed without evidence. Do not change framework initialization speculatively; use the per-initializer trace if a new device diagnostic becomes justified.
 - The Run #137 tracing APK is held from installation because its application-source delta is observability only and there is no increased likelihood of reaching Home. The exact code SHA validated by Run #137 remains `43ead3b34fa34754942b49628acd25310d245841`; commits after that run modify documentation only.
+
+
+## 2027-01-02 — .NET 10 / API 22 compatibility risk identified
+
+- Current project settings are `net10.0-android`, minimum API 22, `AndroidEnableDesugar=true`, and `AndroidEnableMarshalMethods=false`. The API 22 minimum is intentional for Fire OS 5 and must not be raised to 24 because that would exclude the target tablet.
+- Microsoft’s .NET 10 guidance still supports API 21, but recommends API 24 as the default minimum to avoid runtime crashes with Java default interface methods and desugaring. This is a genuine legacy-runtime risk for this API 22 device, not a build-time incompatibility proof.
+- Microsoft separately documents .NET 10 startup hangs associated with Java-to-C# marshal methods and recommends `AndroidEnableMarshalMethods=false`. PKForge already has that exact workaround in the app project, so changing that property again is not a new fix.
+- The desugaring risk is not yet tied to the observed `MauiAppBuilder.Build()` freeze. The known startup log boundary and futex-only bug-report evidence remain unchanged; no initializer or provider phase has been identified as the blocked call.
+- No code or build properties were changed, no APK was produced, and no device installation was performed in this audit step. Next evidence must discriminate provider construction, each MAUI initializer, and API-22 runtime/desugaring behavior before changing runtime or framework versions.
+- Source: [Microsoft .NET MAUI 10 Android guidance](https://learn.microsoft.com/en-us/dotnet/maui/whats-new/dotnet-10#recommended-minimum-supported-android-api) and [marshal-method startup-hang guidance](https://learn.microsoft.com/en-us/dotnet/maui/whats-new/dotnet-10#marshal-methods-enabled-by-default).
