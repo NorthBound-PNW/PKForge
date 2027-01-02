@@ -134,3 +134,8 @@ These boundaries prevent the verifier from reporting correct background work as 
 ### Async ribbon art repaint callbacks
 
 `SaveDial.SmallPicture(path, loaded)` requires a repaint callback because decoding completes on a worker. Every paint caller must supply the callback; the static `DialEditor` ribbon badge uses `ArtInvalidator.InvalidateAll` so registered canvases repaint when the cached image arrives. Keep the `ColorTheme` reference in `PksmIconImageCache` resolved through an explicit `using PKForge.Chrome;`.
+
+
+### .NET 10 legacy API 22 desugaring qualification
+
+For this Fire OS 5 / API 22 target, record the .NET Android workload version and inspect the Java default-interface-method/desugaring compatibility of every startup dependency. .NET 10 still supports API 21, but Microsoft recommends API 24+ to avoid desugaring runtime crashes; a green build does not validate this runtime path. Keep `AndroidEnableMarshalMethods=false` (the documented .NET 10 startup-hang workaround) unless a separate evidence-based change is justified. Do not change the minimum API to 24 because the Fire HD 10 would become ineligible. Any decision to disable desugaring or move to a different .NET/MAUI runtime must be tested against the exact API 22 device before it is considered a fix.
