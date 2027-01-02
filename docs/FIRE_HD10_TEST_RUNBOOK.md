@@ -34,3 +34,8 @@ undefined
 
 
 - Keep a large PadMenu and PickerMenu open with many row icons, trigger Android memory trim, and verify row-held image references clear and visible icons reload without stale-image or row-layout errors.
+
+
+- Exercise Home's shelf on both touch and controller layouts with repeated rescan/reordering of save cards. Confirm simultaneous cover requests for the same document are deduplicated and the cache remains capped at 48.
+- Open Save Dial's ribbon editor with uncached user art. Confirm the first paint does not decode the path synchronously, and that each image appears after the editor's redraw callback.
+- Trigger memory trim while ribbon images and Home covers are loading. Confirm stale results are discarded/retried and no cached layer pins pre-trim image references.

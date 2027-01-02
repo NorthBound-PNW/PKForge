@@ -357,7 +357,35 @@ if "_lines[i] = _lines[i] with { Icon = null };" not in (APP / "Views" / "PadMen
 if "ArtMemory.OnTrim(this, () =>" not in picker_menu or "_lines.Clear();" not in picker_menu:
     problems.append("PickerMenu.cs: cached row SKImages are not released on trim")
 
+
+# Home-stage game covers are a shared UI cache: bounded, synchronized and generation fenced.
+home_stage = (ROOT / "src" / "PKForge.App" / "Services" / "HomeStageCoverCache.cs").read_text(encoding="utf-8")
+for marker in ("ArtMemory.OnTrim(Covers, Trim)", "private const int Capacity = 48",
+               "lock (Gate)", "generation == _generation", "Dictionary<string, List<Action>> Waiters",
+               "ArtInvalidator.InvalidateAll()"):
+    if marker not in home_stage:
+        problems.append(f"HomeStageCoverCache.cs: missing cache/trim/waiter safeguard: {marker}")
+if "HomeStageCoverCache.Get(" not in (APP / "Views" / "HomePage.Stage.cs").read_text(encoding="utf-8"):
+    problems.append("HomePage.Stage.cs: save covers bypass the synchronized bounded cache")
+
+# Save Dial ribbon thumbnails must never decode user files during paint and must release cache entries on trim.
+save_dial_edit = (APP / "Views" / "SaveDial.Edit.cs").read_text(encoding="utf-8")
+for marker in ("ArtMemory.OnTrim(SmallPictures, TrimSmallPictures)", "private const int SmallPictureCapacity = 48",
+               "SmallPicture(string? path, Action loaded)", "Task.Run(() =>", "generation == _smallPictureGeneration",
+               "if (!accepted) picture?.Image.Dispose();", "SmallPicture(picture, Redraw)"):
+    if marker not in save_dial_edit:
+        problems.append(f"SaveDial.Edit.cs: missing async ribbon-picture/cache safeguard: {marker}")
+if "AppBitmapDecoder.Decode(path)" in save_dial_edit[save_dial_edit.find("internal static (SKImage Image, SKRectI Drawn)? SmallPicture"):]:
+    problems.append("SaveDial.Edit.cs: synchronous ribbon-picture file decode remains")
+
+# Memory trim callback/logging errors cannot prevent other keepers or the global repaint.
+art_memory_source = (APP / "Services" / "ArtMemory.cs").read_text(encoding="utf-8")
+if "catch (Exception loggingError) when (loggingError is not OutOfMemoryException)" not in art_memory_source:
+    problems.append("ArtMemory.cs: trim error logging is not isolated")
+if "ArtInvalidator.InvalidateAll();" not in art_memory_source:
+    problems.append("ArtMemory.cs: UI surfaces are not invalidated after cache trimming")
+
 if problems:
     print("\n".join(problems))
     sys.exit(1)
-print("Fire HD 10 source guard passed: decoder, startup/lifecycle, picker ownership, async paint, native cache ownership, ARMv7 and API 22.")
+print("Fire HD 10 source guard passed: decoder, startup/lifecycle, async UI art, trim-safe caches, native ownership, ARMv7 and API 22.")

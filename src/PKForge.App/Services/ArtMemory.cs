@@ -23,8 +23,16 @@ internal static class ArtMemory
             catch (Exception error) when (error is not OutOfMemoryException)
             {
                 // One cache must not prevent the remaining owners from releasing their images.
-                AppLog.Error("memory", "A picture cache failed to release on Android memory pressure", error);
+                try { AppLog.Error("memory", "A picture cache failed to release on Android memory pressure", error); }
+                catch (Exception loggingError) when (loggingError is not OutOfMemoryException) { }
             }
+        }
+
+        try { ArtInvalidator.InvalidateAll(); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            try { AppLog.Warn("memory", $"Could not schedule UI repaint after trim: {error.Message}"); }
+            catch (Exception loggingError) when (loggingError is not OutOfMemoryException) { }
         }
 
         AppLog.Info("memory", "Android is short of memory: pictures let go");

@@ -59,3 +59,10 @@ undefined
 ### Active menu row image references
 
 - The shared cache could drop its dictionary reference while live PadMenu/PickerMenu row models still held the same SKImages. Both open menu types now register with ArtMemory: PadMenu clears semantic icon references and rebuilds them on the next paint; PickerMenu clears its per-item row map and lazily recreates visible rows.
+
+
+### Home stage and Save Dial editor image caches
+
+- Home save-cover images previously lived in a static, unsynchronized and unbounded dictionary while background workers wrote to it. They now use a 48-entry cache with a shared lock, load deduplication, callback fan-out and memory-trim generation fencing.
+- Save Dial ribbon thumbnails previously opened/decoded their file path synchronously from the render callback and remained in an unbounded static dictionary. They now load on a worker, cap at 48 entries, preserve their opaque source rectangle, notify the editor when ready, and discard/dispose results that finish after memory trim. The editor's cached action layer is dropped on trim so it cannot pin the old SKImage.
+- ArtMemory now protects the rest of the keeper loop even if writing its error log throws, and schedules a repaint after all trim callbacks have run.

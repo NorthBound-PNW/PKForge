@@ -368,26 +368,15 @@ public sealed partial class HomePage
         }
     }
 
-    private static readonly Dictionary<string, (SKImage? Image, bool Known)> _stageCovers = new(StringComparer.Ordinal);
-
     private SKImage? StageCover(DetectedSave save, out bool none)
     {
-        if (!_stageCovers.TryGetValue(save.DocumentId, out var known))
-        {
-            _stageCovers[save.DocumentId] = known = (null, false);
-            _ = ReadAsync();
-        }
-        none = known is { Known: true, Image: null };
-        return known.Image;
-
-        async Task ReadAsync()
-        {
-            SKImage? image = null;
-            try { image = await GameIcons.OfAsync(save); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { AppLog.Warn("art", $"A cover could not be read: {error.Message}"); }
-            _stageCovers[save.DocumentId] = (image, true);
-            StageChanged?.Invoke();
-        }
+        var image = HomeStageCoverCache.Get(
+            save.DocumentId,
+            () => GameIcons.OfAsync(save),
+            () => StageChanged?.Invoke(),
+            out var known);
+        none = known && image is null;
+        return image;
     }
 
     // ── The places ──

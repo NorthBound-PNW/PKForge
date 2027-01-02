@@ -62,3 +62,10 @@ undefined
 
 - Added ArtMemory callbacks to live PadMenu and PickerMenu instances so row models cannot pin SKImages after the shared image cache clears. PadMenu uses one instance row builder for both asynchronous completion and post-trim reload; PickerMenu clears cached rows and recreates visible rows lazily.
 - Corrected the PKSM byte-cache source guard to validate the two short dictionary lock scopes (lookup and commit) without falsely flagging the valid post-decode commit lock.
+
+
+## 2027-01-02 follow-up: Home cover and Save Dial ribbon caches
+
+- Replaced HomePage.Stage's static cover dictionary with HomeStageCoverCache: 48-entry cap, synchronization, request deduplication, waiter fan-out and generation fences on trim. The old cache raced UI reads against background writes.
+- Replaced SaveDial.Edit.SmallPicture's synchronous file decode in ribbon paint with a worker loader. Its 48-entry native image cache is trim-registered and generation fenced; old action-layer references are dropped when memory pressure occurs, and completion calls the editor's own Redraw/Arrived lifecycle.
+- ArtMemory now catches non-OOM logging failures while continuing remaining cache releases and invalidates active surfaces after trim.

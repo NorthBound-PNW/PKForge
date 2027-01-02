@@ -223,6 +223,7 @@ internal sealed partial class SaveDial
         var page = new ChipPage(info);
         var at = _at = new Dial(page);
         Arrived();
+        ArtMemory.OnTrim(this, () => _actions.Drop());
         _editPages = s.Pages.Count;
         c.Clear(DialTone.Current.Page);
         var full = new SKRectI(0, 0, info.Width, info.Height);
@@ -988,7 +989,7 @@ internal sealed partial class SaveDial
             case EditKind.Ribbon:
             {
                 Plate(x.On ? DialPlate.Rest : Deep);
-                if (SmallPicture(x.Picture) is { } art)
+                if (x.Picture is { } picture && SmallPicture(picture, Redraw) is { } art)
                 {
                     var from = art.Drawn;
                     var step = MathF.Max(1, MathF.Floor(100f / Math.Max(from.Width, from.Height)));
@@ -996,7 +997,11 @@ internal sealed partial class SaveDial
                     using var night = x.On ? null : new SKPaint { ColorFilter = SKColorFilter.CreateBlendMode(t.Dark.WithAlpha((byte)(x.Mood > 0 ? 90 : 190)), SKBlendMode.SrcATop) };
                     a.Picture(art.Image, from, (L(m) + R(m)) / 2, m, step, standing: false, night);
                 }
-                else a.Glyph(DialArt.Star, (L(m) + R(m)) / 2 - 4, m - 4, x.On ? t.Value : t.Faint);
+                else
+                {
+                    if (x.Picture is not null) _lacks = true;
+                    a.Glyph(DialArt.Star, (L(m) + R(m)) / 2 - 4, m - 4, x.On ? t.Value : t.Faint);
+                }
                 if (x.Value.Length > 0) a.Text(x.Value, R(bottom - 9, 5), bottom - 9, t.Rim, align: SKTextAlign.Right, shade: t.Shade);
                 break;
             }
@@ -1213,13 +1218,95 @@ internal sealed partial class SaveDial
         ("Diamond", ["...#...", "..###..", ".#####.", "#######", ".#####.", "..###..", "...#..."]),
     ];
 
+    private const int SmallPictureCapacity = 48;
+    private static readonly object SmallPictureGate = new();
     private static readonly Dictionary<string, (SKImage Image, SKRectI Drawn)?> SmallPictures = new(StringComparer.Ordinal);
+    private static readonly Queue<string> SmallPictureEviction = new();
+    private static readonly HashSet<string> SmallPictureLoading = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, List<Action>> SmallPictureWaiters = new(StringComparer.Ordinal);
+    private static int _smallPictureGeneration;
 
-    internal static (SKImage Image, SKRectI Drawn)? SmallPicture(string? path)
+    static SaveDial()
+    {
+        ArtMemory.OnTrim(SmallPictures, TrimSmallPictures);
+    }
+
+    private static void TrimSmallPictures()
+    {
+        lock (SmallPictureGate)
+        {
+            _smallPictureGeneration++;
+            SmallPictures.Clear();
+            SmallPictureEviction.Clear();
+        }
+    }
+
+    internal static (SKImage Image, SKRectI Drawn)? SmallPicture(string? path, Action loaded)
     {
         if (path is null) return null;
-        if (SmallPictures.TryGetValue(path, out var known)) return known;
-        using var bitmap = AppBitmapDecoder.Decode(path);
-        return SmallPictures[path] = bitmap is null ? null : (SKImage.FromBitmap(bitmap), ChipArt.Bounds(bitmap));
+        int generation;
+        lock (SmallPictureGate)
+        {
+            if (SmallPictures.TryGetValue(path, out var known)) return known;
+            if (SmallPictureWaiters.TryGetValue(path, out var waiters))
+            {
+                if (!waiters.Contains(loaded)) waiters.Add(loaded);
+            }
+            else SmallPictureWaiters[path] = [loaded];
+
+            if (!SmallPictureLoading.Add(path)) return null;
+            generation = _smallPictureGeneration;
+        }
+
+        _ = LoadSmallPictureAsync(path, generation);
+        return null;
+    }
+
+    private static async Task LoadSmallPictureAsync(string path, int generation)
+    {
+        (SKImage Image, SKRectI Drawn)? picture = null;
+        try
+        {
+            picture = await Task.Run(() =>
+            {
+                using var bitmap = AppBitmapDecoder.Decode(path);
+                return bitmap is null ? null : ((SKImage.FromBitmap(bitmap), ChipArt.Bounds(bitmap)) as (SKImage Image, SKRectI Drawn)?);
+            }).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            AppLog.Warn("save-dial-art", $"Could not load ribbon picture: {error.Message}");
+        }
+
+        List<Action>? waiters = null;
+        var accepted = false;
+        lock (SmallPictureGate)
+        {
+            SmallPictureLoading.Remove(path);
+            SmallPictureWaiters.Remove(path, out waiters);
+            if (generation == _smallPictureGeneration)
+            {
+                SmallPictures[path] = picture;
+                SmallPictureEviction.Enqueue(path);
+                while (SmallPictures.Count > SmallPictureCapacity && SmallPictureEviction.TryDequeue(out var oldest))
+                    SmallPictures.Remove(oldest);
+                accepted = true;
+            }
+        }
+
+        if (!accepted) picture?.Image.Dispose();
+        if (waiters is { Count: > 0 })
+            MainThread.BeginInvokeOnMainThread(() =>
+            {
+                foreach (var callback in waiters)
+                {
+                    try { callback(); }
+                    catch (Exception error) when (error is not OutOfMemoryException)
+                    {
+                        AppLog.Warn("save-dial-art", $"A ribbon-picture redraw callback failed: {error.Message}");
+                    }
+                }
+            });
+        ArtInvalidator.InvalidateAll();
     }
 }
