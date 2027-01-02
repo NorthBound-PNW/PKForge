@@ -548,13 +548,7 @@ if "catch (Exception loggingError) when (loggingError is not OutOfMemoryExceptio
 if "ArtInvalidator.InvalidateAll();" not in art_memory_source:
     problems.append("ArtMemory.cs: UI surfaces are not invalidated after cache trimming")
 
-if problems:
-    print("\n".join(problems))
-    sys.exit(1)
-print("Fire HD 10 source guard passed: decoder, startup/lifecycle, async UI art, trim-safe caches, native ownership, ARMv7 and API 22.")
-, install):
-    problems.append("AppLog.Install: active background startup log statement is missing")
-if re.search(r'(?m)^\s*Info\("app", \$"Started · \{DeviceSummary\(\)\}"\);\s*
+
 # JsonSaveIdentityStore is explicitly resolved before Home is created. Its constructor
 # must not read the persistent JSON file on the UI/startup thread.
 identity_store = (ROOT / "src" / "PKForge.Infrastructure" / "JsonSaveIdentityStore.cs").read_text(encoding="utf-8")
